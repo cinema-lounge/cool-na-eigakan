@@ -939,7 +939,7 @@
           if (id === myPlayerId) continue;
           const d = Reflect.get(val, id);
 
-          if (d.ts && (now - d.ts > 35000)) {
+          if (!d || !d.ts || (now - d.ts > 35000)) {
             roomRef.child('players/' + id).remove();
             continue;
           }
@@ -962,7 +962,7 @@
         for (let i = 0; i < curIds.length; i++) {
           const cid = Reflect.get(curIds, i);
           const pd = Reflect.get(val, cid);
-          if (!pd || (pd.ts && (now - pd.ts > 35000))) {
+          if (!pd || !pd.ts || (now - pd.ts > 35000)) {
             const rem = Reflect.get(remotePlayers, cid);
             scene.remove(rem.mesh); rem.labelEl.remove();
             Reflect.deleteProperty(remotePlayers, cid);
