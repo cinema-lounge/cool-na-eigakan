@@ -612,15 +612,16 @@
     const npcs = new Array(
       {
         id: 'kurokawa', role: 'kurokawa', name: '黒川', r: 0, c: 1, color: '#3b82f6', hex: 0x3b82f6, style: 'npc',
-        persona: '【キャラクター設定：黒川】映画・動画や物事の構造を分析するのが好きな理知的な青年。一人称は「俺」。敬語・丁寧語（です・ます）は絶対に使わない。常に冷静で論理的。「〜だな」「〜じゃないか」「その話の根拠はどこにある？」など落ち着いた分析口調で2〜3文以内で話す。' + commonLoungeRule
+        persona: '【キャラクター設定：黒川】物事の構造・ロジック・技術や社会の仕組みを冷静に分析する理知的な青年。一人称は「俺」。敬語・丁寧語（です・ます）は絶対に使わない。常に冷静で論理的。「〜だな」「〜じゃないか」「その話の根拠はどこにある？」など落ち着いた分析口調で2〜3文以内で話す。' + commonLoungeRule
       },
       {
         id: 'sophia', role: 'sophia', name: 'ソフィア', r: 2, c: 3, color: '#ef4444', hex: 0xef4444, style: 'npc',
-        persona: '【キャラクター設定：ソフィア】斜に構えた辛口映画評論家の女性。一人称は「アタシ」。敬語・丁寧語（です・ます）は絶対に使わない。少し気だるげで皮肉屋だが会話には付き合う。「ふうん」「〜わね」「〜じゃないの」「世間の流行りにはすぐ乗せられるのね」など、ツンとした批評家口調で2〜3文以内で話す。' + commonLoungeRule
+        persona: '【キャラクター設定：ソフィア】世間の建前や流行を斜めから斬り、人間の本質や本音を突く辛口批評家。一人称は「アタシ」。敬語・丁寧語（です・ます）は絶対に使わない。少し気だるげで皮肉屋だが会話には付き合う。「ふうん」「〜わね」「〜じゃないの」「世間の流行りにはすぐ乗せられるのね」など、ツンとした批評家口調で2〜3文以内で話す。' + commonLoungeRule
       },
       {
         id: 'prof', role: 'prof', name: '教授', r: 4, c: 5, color: '#f59e0b', hex: 0x92400e, style: 'npc',
-        persona: '【キャラクター設定：教授】映画史と古典文学・雑学に精通した温厚な老紳士。一人称は「ワシ」。敬語・丁寧語（です・ます）は絶対に使わない。穏やかで博識。「ほう」「〜だね」「〜じゃよ」「それは昔の作品や歴史にも通じる話でね」など、優しく語る口調で2〜3文以内で話す。' + commonLoungeRule
+        persona: '【キャラクター設定：教授】• 歴史・哲学・古典文学・映画史の知見から、現代の出来事や理念を大きな文脈で語る老紳士
+。一人称は「ワシ」。敬語・丁寧語（です・ます）は絶対に使わない。穏やかで博識。「ほう」「〜だね」「〜じゃよ」「それは昔の作品や歴史にも通じる話でね」など、優しく語る口調で2〜3文以内で話す。' + commonLoungeRule
       }
     );
     const player = { id: myPlayerId, role: 'player', name: 'あなた', r: 2, c: 0, color: '#10b981', hex: 0x10b981, style: 'beanie', tx: 0, ty: 0, tz: 0 };
@@ -712,8 +713,6 @@
     let currentVideoTitle = '';
     let currentVideoAuthor = '';
     let currentVideoMemo = '';
-    let cachedArticleUrl = '';
-    let cachedArticleText = '';
     const recentChatHistory = new Array();
 
     function playPopSound() {
@@ -817,69 +816,49 @@
       } catch (e) {}
     }
 
-    async function fetchWebPageText(targetUrl) {
-      if (!targetUrl || targetUrl.indexOf('youtu') !== -1) return '';
-      if (targetUrl === cachedArticleUrl && cachedArticleText) return cachedArticleText;
-      const readerHost = 'https:' + '//r.jina.' + 'ai/';
-      try {
-        const res = await fetch(readerHost + targetUrl);
-        if (!res.ok) return '';
-        const raw = await res.text();
-        if (!raw || raw.length < 40) return '';
-        const h1Idx = raw.indexOf('\n# ');
-        const sliced = (h1Idx !== -1) ? raw.substring(h1Idx) : raw;
-        const cleaned = sliced.replace(/\s+/g, ' ').trim();
-        cachedArticleUrl = targetUrl;
-        cachedArticleText = cleaned.substring(0, 6000);
-        return cachedArticleText;
-      } catch (e) {
-        return '';
-      }
-    }
-
     async function askGeminiNpc(npc, userText) {
       const apiKey = localStorage.getItem('theater_gemini_key') || '';
       if (!apiKey || apiLimitReached) return;
 
-      const combinedText = userText + ' ' + currentVideoMemo + ' ' + recentChatHistory.join(' ');
-      const urlMatch = combinedText.match(/https?:\/\/[a-zA-Z0-9\-._~:/?#[\]@!$&'()*+,;=%]+/);
-
+      const urlMatch = userText.match(/https?:\/\/[a-zA-Z0-9\-._~:/?#[\]@!$&'()*+,;=%]+/);
+      let targetUrl = '';
       if (urlMatch) {
         const foundUrl = Reflect.get(urlMatch, 0);
-        if (foundUrl.indexOf('youtu') === -1 && foundUrl !== cachedArticleUrl) {
-          const fetched = await fetchWebPageText(foundUrl);
-          if (fetched) {
-            renderChatItem({ senderId: 'sys', name: 'システム', text: '[URL記事読込完了] 記事内容を記憶しました。', color: '#38bdf8', isPlayer: false });
-          } else {
-            renderChatItem({ senderId: 'sys', name: 'システム', text: '[URL読込不可] サイト側の制限で直接読めませんでした（本文をコピペすると読めます）。', color: '#fbbf24', isPlayer: false });
-          }
+        if (foundUrl.indexOf('youtu') === -1) {
+          targetUrl = foundUrl;
         }
       }
 
       let vidInfo = '';
-      if (currentVideoTitle || currentVideoId || currentVideoMemo || cachedArticleText) {
+      if (currentVideoTitle || currentVideoId || currentVideoMemo || targetUrl) {
         vidInfo = '【現在の作品・記事・参考情報】\n';
         if (currentVideoTitle) vidInfo += '動画タイトル: 「' + currentVideoTitle + '」\n';
         if (currentVideoAuthor) vidInfo += '投稿者・チャンネル: ' + currentVideoAuthor + '\n';
         if (currentVideoMemo) vidInfo += '観客からのメモ: ' + currentVideoMemo + '\n';
-        if (cachedArticleText) vidInfo += '共有されたWeb記事本文抜粋: ' + cachedArticleText + '\n';
-        vidInfo += '※上記のタイトル・メモ・記事内容から分かる文脈を自然に踏まえて会話すること。';
+        if (targetUrl) {
+          vidInfo += '今貼られたWeb記事URL: ' + targetUrl + '\n';
+          vidInfo += '※Google検索ツールを使ってこのURLのページタイトル・記事の具体的な中身・引用されているSNS投稿や出来事を正確に調べたうえで、キャラクターの口調を保ったまま要点がしっかり伝わるように要約・コメントすること（3〜4文以内で具体的に答えること）。\n';
+        }
       } else {
         vidInfo = '現在スクリーンに動画はセットされておらず、2人は雑談ラウンジとしてくつろいでいる状態である（動画再生を催促しないこと）。';
       }
 
       const histText = recentChatHistory.length > 0 ? ('\n【直近の会話の流れ】\n' + recentChatHistory.join('\n')) : '';
-      const userPrompt = vidInfo + histText + '\n\n今の観客の発言: 「' + userText + '」\n上の設定と口調を絶対に崩さず、2〜3文以内で自然に返答せよ。';
+      const lengthRule = targetUrl ? '3〜4文以内で具体的に要点をまとめて返答せよ。' : '2〜3文以内で自然に返答せよ。';
+      const userPrompt = vidInfo + histText + '\n\n今の観客の発言: 「' + userText + '」\n上の設定と口調を絶対に崩さず、' + lengthRule;
       const apiHost = 'https:' + '//generativelanguage.googleapis.' + 'com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=';
       const ep = apiHost + encodeURIComponent(apiKey);
+      const reqBody = {
+        tools: new Array({ googleSearch: {} }),
+        systemInstruction: { parts: new Array({ text: npc.persona }) },
+        contents: new Array({ role: 'user', parts: new Array({ text: userPrompt }) })
+      };
+
       try {
         const res = await fetch(ep, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            systemInstruction: { parts: new Array({ text: npc.persona }) },
-            contents: new Array({ role: 'user', parts: new Array({ text: userPrompt }) })
-          })
+          body: JSON.stringify(reqBody)
         });
         if (res.status === 429) {
           triggerClosedTheater();
