@@ -708,7 +708,7 @@
       logHeader.textContent = near ? ('会話エリア: ' + near.name + ' の周辺') : '会話エリア: 全体（近くにNPCはいません）';
     }
 // === パート6/8 ここまで ===
-// === パート7/8 ここから ===
+// === パート7/8（前半）ここから ===
     let soundOn = true;
     let currentVideoTitle = '';
     let currentVideoAuthor = '';
@@ -815,7 +815,8 @@
         }
       } catch (e) {}
     }
-
+// === パート7/8（前半）ここまで ===
+// === パート7/8（後半）ここから ===
     async function askGeminiNpc(npc, userText) {
       const apiKey = localStorage.getItem('theater_gemini_key') || '';
       if (!apiKey || apiLimitReached) return;
@@ -924,7 +925,7 @@
         });
       }
     }
-// === パート7/8 ここまで ===
+// === パート7/8（後半）ここまで ===
 // === パート8/8 ここから ===
     let heartbeatTimer = null;
 
