@@ -826,7 +826,9 @@
         if (!res.ok) return '';
         const raw = await res.text();
         if (!raw || raw.length < 40) return '';
-        const cleaned = raw.replace(/\s+/g, ' ').trim();
+        const h1Idx = raw.indexOf('\n# ');
+        const sliced = (h1Idx !== -1) ? raw.substring(h1Idx) : raw;
+        const cleaned = sliced.replace(/\s+/g, ' ').trim();
         cachedArticleUrl = targetUrl;
         cachedArticleText = cleaned.substring(0, 6000);
         return cachedArticleText;
