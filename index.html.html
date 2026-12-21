@@ -1,0 +1,1044 @@
+<!-- === パート1/8 ここから === -->
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>クールなえいがかん</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background-color: #06080d;
+    color: #e2e8f0;
+    font-family: sans-serif;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  header {
+    background-color: #111622;
+    padding: 8px 14px;
+    border-bottom: 1px solid #263044;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    justify-content: space-between;
+    z-index: 40;
+  }
+  .btn-group { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  button {
+    background-color: #1e293b;
+    color: #f8fafc;
+    border: 1px solid #334155;
+    padding: 6px 12px;
+    border-radius: 6px;
+    cursor: pointer;
+    font-size: 13px;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  button:hover { background-color: #334155; }
+  button.active { background-color: #2563eb; border-color: #3b82f6; }
+  #main-container {
+    flex: 1;
+    display: flex;
+    overflow: hidden;
+    position: relative;
+  }
+  #main-container.log-left { flex-direction: row-reverse; }
+  #stage-area {
+    flex: 1;
+    position: relative;
+    overflow: hidden;
+    background-color: #070a10;
+  }
+  #three-canvas-wrap {
+    width: 100%;
+    height: 100%;
+    position: relative;
+  }
+  #overlay-labels {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    overflow: hidden;
+  }
+  .char-label-3d {
+    position: absolute;
+    transform: translate(-50%, -100%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+  .char-name {
+    font-size: 11px;
+    font-weight: bold;
+    background: rgba(10, 15, 28, 0.85);
+    padding: 2px 6px;
+    border-radius: 4px;
+    border: 1px solid rgba(255,255,255,0.2);
+    white-space: nowrap;
+  }
+  .bubble {
+    background: #f8fafc;
+    color: #0f172a;
+    padding: 6px 10px;
+    border-radius: 10px;
+    font-size: 12px;
+    max-width: 210px;
+    width: max-content;
+    box-shadow: 0 6px 16px rgba(0,0,0,0.8);
+    border: 2px solid #3b82f6;
+    margin-bottom: 6px;
+    animation: fadeIn 0.2s ease;
+  }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+  .hint-bar {
+    position: absolute;
+    bottom: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(15, 23, 42, 0.8);
+    padding: 4px 12px;
+    border-radius: 12px;
+    font-size: 11px;
+    color: #94a3b8;
+    pointer-events: none;
+  }
+/* === パート1/8 ここまで === */
+/* === パート2/8 ここから === */
+  #lobby-overlay {
+    display: flex;
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    background: rgba(6, 9, 16, 0.96);
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    overflow-y: auto;
+  }
+  .lobby-card {
+    background-color: #131a29;
+    border: 1px solid #334155;
+    border-radius: 12px;
+    padding: 20px;
+    width: 100%;
+    max-width: 440px;
+    box-shadow: 0 12px 32px rgba(0,0,0,0.85);
+  }
+  .lobby-title { font-size: 17px; font-weight: bold; margin-bottom: 12px; color: #f8fafc; }
+  .lobby-row { margin-bottom: 12px; }
+  .lobby-label { display: block; font-size: 11px; color: #94a3b8; margin-bottom: 4px; }
+  .lobby-input {
+    width: 100%;
+    background-color: #0b0e14;
+    border: 1px solid #334155;
+    color: #f8fafc;
+    padding: 7px 10px;
+    border-radius: 6px;
+    font-size: 13px;
+  }
+  .opt-grid { display: flex; flex-wrap: wrap; gap: 6px; }
+  .opt-btn {
+    background-color: #1e293b;
+    border: 1px solid #334155;
+    color: #cbd5e1;
+    padding: 4px 9px;
+    border-radius: 6px;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .opt-btn.selected { background-color: #2563eb; border-color: #60a5fa; color: #ffffff; font-weight: bold; }
+  #screen-view {
+    display: none;
+    position: absolute;
+    inset: 0;
+    z-index: 15;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background-color: #000000;
+    padding: 12px;
+  }
+  .yt-bar {
+    width: 100%;
+    max-width: 960px;
+    display: flex;
+    gap: 6px;
+    margin-bottom: 8px;
+  }
+  .video-wrap {
+    width: 100%;
+    height: 100%;
+    max-width: 960px;
+    max-height: 78vh;
+    aspect-ratio: 16 / 9;
+    background: #0b1120;
+    border: 1px solid #334155;
+    border-radius: 6px;
+    position: relative;
+    overflow: hidden;
+  }
+  #yt-player-frame { width: 100%; height: 100%; }
+  #danmaku-layer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 10; }
+  .danmaku-item {
+    position: absolute;
+    white-space: nowrap;
+    color: #ffffff;
+    font-size: 22px;
+    font-weight: bold;
+    text-shadow: 2px 2px 4px #000000;
+    animation: flowLeft 6s linear forwards;
+  }
+  @keyframes flowLeft { from { transform: translateX(100vw); } to { transform: translateX(-100%); } }
+  #closed-overlay {
+    display: none;
+    position: absolute;
+    inset: 0;
+    background: rgba(5, 8, 15, 0.94);
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 20px;
+    z-index: 12;
+  }
+  #log-panel {
+    width: 320px;
+    background-color: #111622;
+    border-left: 1px solid #263044;
+    border-right: 1px solid #263044;
+    display: flex;
+    flex-direction: column;
+  }
+  #log-panel.collapsed { display: none; }
+  #log-header { padding: 8px 12px; background-color: #182032; font-size: 12px; color: #94a3b8; border-bottom: 1px solid #263044; }
+  #log-messages { flex: 1; overflow-y: auto; padding: 10px; display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+  .msg-box { background-color: #1a2336; padding: 7px 10px; border-radius: 6px; border-left: 3px solid #64748b; line-height: 1.45; white-space: pre-wrap; }
+  .msg-sender { font-size: 11px; font-weight: bold; margin-bottom: 2px; }
+  #chat-input-area { padding: 8px; background-color: #131824; border-top: 1px solid #263044; display: flex; gap: 6px; align-items: flex-end; }
+  textarea { flex: 1; background-color: #0b0e14; border: 1px solid #334155; color: #f8fafc; padding: 6px 8px; border-radius: 4px; font-size: 13px; font-family: inherit; resize: none; line-height: 1.4; }
+</style>
+</head>
+<!-- === パート2/8 ここまで === -->
+<!-- === パート3/8 ここから === -->
+<body>
+  <header>
+    <div class="btn-group">
+      <button id="btn-mode-seats" class="active">観客席モード</button>
+      <button id="btn-mode-screen">スクリーンモード</button>
+      <button id="btn-lobby-exit" title="一時退席してロビーで着替える">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="7" cy="4" r="2"/><path d="M5 10h4v5H8v5H6v-5H5v-5z"/>
+          <circle cx="17" cy="4" r="2"/><path d="M15 10h4l1 5h-2v5h-2v-5h-2l1-5z"/>
+          <line x1="12" y1="3" x2="12" y2="21"/>
+        </svg>
+        <span>ロビー退出</span>
+      </button>
+      <span id="room-badge" style="font-size:11px; color:#38bdf8; margin-left:4px;">未入室</span>
+    </div>
+    <div class="btn-group">
+      <button id="btn-sound">通知音: ON</button>
+      <button id="btn-log-side">ログ位置: 右</button>
+      <button id="btn-log-toggle">ログを隠す</button>
+      <button id="btn-danmaku">プレイヤー弾幕: ON</button>
+      <button id="btn-clear-chat" style="display:none; border-color:#ef4444; color:#fca5a5;">履歴リセット</button>
+    </div>
+  </header>
+  <div id="main-container">
+    <div id="stage-area">
+      <div id="three-canvas-wrap">
+        <div id="overlay-labels"></div>
+        <div class="hint-bar">座席クリックで移動 / ドラッグで視点回転 / ホイールでズーム</div>
+      </div>
+      <div id="screen-view">
+        <div class="yt-bar">
+          <input type="text" id="yt-url-input" class="lobby-input" placeholder="YouTubeのURLを貼り付け（例: https://youtube.com...）">
+          <button id="btn-yt-load" class="active" style="white-space:nowrap;">2人の画面に読込</button>
+        </div>
+        <div class="video-wrap">
+          <div id="yt-player-frame"></div>
+          <div id="danmaku-layer"></div>
+          <div id="closed-overlay">
+            <div style="font-size:22px; font-weight:bold; color:#f87171; margin-bottom:8px;">本日の上映は終了しました</div>
+            <div style="font-size:13px; color:#cbd5e1;">AIの上限に近づいたため動画解析を停止しました。<br>観客席での2人チャットは引き続きご利用いただけます。</div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div id="log-panel">
+      <div id="log-header">会話エリア: 全体（近くにNPCはいません）</div>
+      <div id="log-messages"></div>
+      <div id="chat-input-area">
+        <textarea id="chat-input" rows="3" placeholder="メッセージ入力 (Enter送信 / Shift+Enter改行)"></textarea>
+        <button id="btn-send" style="height:40px;">送信</button>
+      </div>
+    </div>
+  </div>
+  <div id="lobby-overlay">
+    <div class="lobby-card">
+      <div class="lobby-title">シアターロビー（入室・着替え設定）</div>
+      <div class="lobby-row">
+        <label class="lobby-label">ルームID（2人で同じ合言葉を入力）</label>
+        <input type="text" id="lobby-room" class="lobby-input" value="cinema-01" maxlength="20">
+      </div>
+      <div class="lobby-row">
+        <label class="lobby-label">ニックネーム</label>
+        <input type="text" id="lobby-name" class="lobby-input" value="あなた" maxlength="12">
+      </div>
+      <div class="lobby-row">
+        <label class="lobby-label">服のカラー</label>
+        <div class="opt-grid" id="opt-colors">
+          <button type="button" class="opt-btn selected" data-val="0x10b981" data-css="#10b981">エメラルド</button>
+          <button type="button" class="opt-btn" data-val="0xa855f7" data-css="#a855f7">パープル</button>
+          <button type="button" class="opt-btn" data-val="0x38bdf8" data-css="#38bdf8">スカイ</button>
+          <button type="button" class="opt-btn" data-val="0xf97316" data-css="#f97316">オレンジ</button>
+          <button type="button" class="opt-btn" data-val="0xf43f5e" data-css="#f43f5e">ピンク</button>
+          <button type="button" class="opt-btn" data-val="0xe2e8f0" data-css="#e2e8f0">ホワイト</button>
+        </div>
+      </div>
+      <div class="lobby-row">
+        <label class="lobby-label">ファッション・小物</label>
+        <div class="opt-grid" id="opt-styles">
+          <button type="button" class="opt-btn selected" data-val="beanie">ワッチ</button>
+          <button type="button" class="opt-btn" data-val="headphone">ヘッドホン</button>
+          <button type="button" class="opt-btn" data-val="sunglasses">サングラス</button>
+          <button type="button" class="opt-btn" data-val="popcorn">ポップコーン</button>
+          <button type="button" class="opt-btn" data-val="drink">ドリンク</button>
+          <button type="button" class="opt-btn" data-val="none">シンプル</button>
+        </div>
+      </div>
+      <div class="lobby-row">
+        <label class="lobby-label">Gemini APIキー（親・AI担当の1人だけ入力・ブラウザ内保存）</label>
+        <input type="password" id="lobby-apikey" class="lobby-input" placeholder="AIzaSy...（相棒は空欄でOK）">
+      </div>
+      <button id="btn-reenter" class="active" style="width:100%; justify-content:center; padding:10px; font-weight:bold;">シアター（観客席）に入室する</button>
+    </div>
+  </div>
+<!-- === パート3/8 ここまで === -->
+<!-- === パート4/8 ここから === -->
+<script>
+// === JavaScript 開始 ===
+
+  // =====================================================================
+  // ★重要★ 下の { ... } の中身を、あなたの firebaseConfig に書き換えてください
+  // =====================================================================
+  const firebaseConfig = {
+  apiKey: "AIzaSyASp2encWKpTfpsvxtvWxzd54Gw3FwNJWg",
+  authDomain: "cool-na-eigakan.firebaseapp.com",
+  databaseURL: "https://cool-na-eigakan-default-rtdb.firebaseio.com",
+  projectId: "cool-na-eigakan",
+  storageBucket: "cool-na-eigakan.firebasestorage.app",
+  messagingSenderId: "608242754322",
+  appId: "1:608242754322:web:08dcbe0f8047368cc109cb"
+  };
+  // =====================================================================
+
+  const myPlayerId = 'p_' + Math.random().toString(36).substring(2, 10);
+  let fbDb = null, roomRef = null, ytPlayer = null, ytReady = false, isSyncingYt = false, currentVideoId = '';
+  let apiLimitReached = false, appReady = false;
+  let selectedHex = 0x10b981, selectedColor = '#10b981', selectedStyle = 'beanie';
+
+  function bindLobbyEarly() {
+    const cBtns = document.getElementById('opt-colors').querySelectorAll('.opt-btn');
+    for (let i = 0; i < cBtns.length; i++) {
+      const btn = cBtns.item(i);
+      btn.onclick = function() {
+        for (let j = 0; j < cBtns.length; j++) { cBtns.item(j).classList.remove('selected'); }
+        btn.classList.add('selected');
+        selectedHex = Number(btn.getAttribute('data-val'));
+        selectedColor = btn.getAttribute('data-css');
+      };
+    }
+    const sBtns = document.getElementById('opt-styles').querySelectorAll('.opt-btn');
+    for (let i = 0; i < sBtns.length; i++) {
+      const btn = sBtns.item(i);
+      btn.onclick = function() {
+        for (let j = 0; j < sBtns.length; j++) { sBtns.item(j).classList.remove('selected'); }
+        btn.classList.add('selected');
+        selectedStyle = btn.getAttribute('data-val');
+      };
+    }
+  }
+  bindLobbyEarly();
+
+  const proto = 'https:' + '//';
+  const cdnBase = proto + 'www.gstatic.' + 'com/firebasejs/9.23.0';
+  const threeUrl = proto + 'cdnjs.cloudflare.' + 'com/ajax/libs/three.js/r128/three.min.js';
+  const ytApiUrl = proto + 'www.youtube.' + 'com/iframe_api';
+
+  function loadScript(src, cb) {
+    const s = document.createElement('script');
+    s.src = src;
+    if (cb) s.onload = cb;
+    s.onerror = function() { if (cb) cb(); };
+    document.head.appendChild(s);
+  }
+
+  window.onYouTubeIframeAPIReady = function() { ytReady = true; };
+
+  loadScript(ytApiUrl);
+  loadScript(cdnBase + '/firebase-app-compat.js', function() {
+    loadScript(cdnBase + '/firebase-database-compat.js', function() {
+      try {
+        if (window.firebase && firebaseConfig.apiKey && firebaseConfig.apiKey.indexOf('AIza') === 0) {
+          firebase.initializeApp(firebaseConfig);
+          fbDb = firebase.database();
+        }
+      } catch (e) { console.error('Firebase init err:', e); }
+      loadScript(threeUrl, initApp);
+    });
+  });
+
+  function initApp() {
+    appReady = true;
+    const wrap = document.getElementById('three-canvas-wrap');
+    const labelsWrap = document.getElementById('overlay-labels');
+    const logMsgs = document.getElementById('log-messages');
+    const logHeader = document.getElementById('log-header');
+    let danmakuOn = true, logLeft = false, currentMode = 'seats', inLobby = true, currentRoomId = 'cinema-01';
+
+    const savedKey = localStorage.getItem('theater_gemini_key') || '';
+    document.getElementById('lobby-apikey').value = savedKey;
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x070a10);
+    scene.fog = new THREE.Fog(0x070a10, 18, 38);
+
+    const camera = new THREE.PerspectiveCamera(42, wrap.clientWidth / wrap.clientHeight, 0.1, 100);
+    let camYaw = 0, camPitch = 0.72, camDist = 16.5;
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(wrap.clientWidth, wrap.clientHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    wrap.insertBefore(renderer.domElement, labelsWrap);
+
+    scene.add(new THREE.AmbientLight(0x8fa8c8, 0.6));
+    const dirLight = new THREE.DirectionalLight(0xfff5e6, 0.85);
+    dirLight.position.set(6, 14, 8);
+    dirLight.castShadow = true;
+    scene.add(dirLight);
+    const screenGlow = new THREE.PointLight(0x60a5fa, 0.7, 18);
+    screenGlow.position.set(0, 3.5, -6.5);
+    scene.add(screenGlow);
+
+    const floorMat = new THREE.MeshStandardMaterial({ color: 0x1a1118, roughness: 0.85 });
+    const floorMesh = new THREE.Mesh(new THREE.BoxGeometry(16, 0.5, 16), floorMat);
+    floorMesh.position.y = -0.25; floorMesh.receiveShadow = true; scene.add(floorMesh);
+
+    const scrMesh = new THREE.Mesh(new THREE.BoxGeometry(9.5, 3.6, 0.25), new THREE.MeshStandardMaterial({ color: 0xe2e8f0, emissive: 0x334155, roughness: 0.3 }));
+    scrMesh.position.set(0, 2.5, -7.2); scrMesh.castShadow = true; scene.add(scrMesh);
+
+    const seatMeshes = new Array();
+    const seatGeo = new THREE.BoxGeometry(1.15, 0.45, 1.05), backGeo = new THREE.BoxGeometry(1.15, 1.05, 0.25), armGeo = new THREE.BoxGeometry(0.18, 0.65, 1.0);
+    const seatMat = new THREE.MeshStandardMaterial({ color: 0x7f1d3a, roughness: 0.65 }), armMat = new THREE.MeshStandardMaterial({ color: 0x27272a, roughness: 0.5 });
+
+    for (let r = 0; r < 5; r++) {
+      const stepY = r * 0.22;
+      const stepMesh = new THREE.Mesh(new THREE.BoxGeometry(12.5, stepY + 0.1, 1.65), floorMat);
+      stepMesh.position.set(0, stepY / 2, (r - 2) * 1.75 + 0.8); stepMesh.receiveShadow = true; scene.add(stepMesh);
+      for (let c = 0; c < 7; c++) {
+        const sx = (c - 3) * 1.55, sz = (r - 2) * 1.75 + 0.8;
+        const group = new THREE.Group(); group.position.set(sx, stepY, sz);
+        const base = new THREE.Mesh(seatGeo, seatMat); base.position.y = 0.25; base.castShadow = true; base.receiveShadow = true;
+        base.userData = { r: r, c: c }; group.add(base); seatMeshes.push(base);
+        const back = new THREE.Mesh(backGeo, seatMat); back.position.set(0, 0.72, 0.42); back.castShadow = true; group.add(back);
+        const armL = new THREE.Mesh(armGeo, armMat); armL.position.set(-0.55, 0.4, 0); armL.castShadow = true; group.add(armL);
+        const armR = new THREE.Mesh(armGeo, armMat); armR.position.set(0.55, 0.4, 0); armR.castShadow = true; group.add(armR);
+        scene.add(group);
+      }
+    }
+// === パート4/8 ここまで ===
+// === パート5/8 ここから ===
+    function makeWireRim(cx, fMat) {
+      const rg = new THREE.Group();
+      const topB = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.018, 0.022), fMat); topB.position.set(cx, 0.045, 0); rg.add(topB);
+      const botB = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.018, 0.022), fMat); botB.position.set(cx, -0.045, 0); rg.add(botB);
+      const inB = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.09, 0.022), fMat); inB.position.set(cx > 0 ? cx - 0.066 : cx + 0.066, 0, 0); rg.add(inB);
+      const outB = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.09, 0.022), fMat); outB.position.set(cx > 0 ? cx + 0.066 : cx - 0.066, 0, 0); rg.add(outB);
+      return rg;
+    }
+
+    function makeGlasses(isSunglass) {
+      const g = new THREE.Group();
+      const frameMat = new THREE.MeshStandardMaterial({ color: 0x09090b, roughness: 0.2 });
+      if (isSunglass) {
+        const lensMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.1 });
+        const rimL = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.1, 0.03), frameMat); rimL.position.set(-0.1, 0, 0); g.add(rimL);
+        const rimR = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.1, 0.03), frameMat); rimR.position.set(0.1, 0, 0); g.add(rimR);
+        const lL = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.065, 0.035), lensMat); lL.position.set(-0.1, 0, -0.002); g.add(lL);
+        const lR = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.065, 0.035), lensMat); lR.position.set(0.1, 0, -0.002); g.add(lR);
+      } else {
+        g.add(makeWireRim(-0.1, frameMat));
+        g.add(makeWireRim(0.1, frameMat));
+      }
+      const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.018, 0.022), frameMat); bridge.position.set(0, 0.015, 0); g.add(bridge);
+      const armL = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.016, 0.22), frameMat); armL.position.set(-0.17, 0.01, 0.11); g.add(armL);
+      const armR = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.016, 0.22), frameMat); armR.position.set(0.17, 0.01, 0.11); g.add(armR);
+      g.position.set(0, 0.84, -0.26);
+      return g;
+    }
+
+    function makePopcorn() {
+      const g = new THREE.Group();
+      const cv = document.createElement('canvas'); cv.width = 128; cv.height = 64;
+      const ctx = cv.getContext('2d');
+      for (let i = 0; i < 16; i++) { ctx.fillStyle = (i % 2 === 0) ? '#dc2626' : '#f8fafc'; ctx.fillRect(i * 8, 0, 8, 64); }
+      const tex = new THREE.CanvasTexture(cv);
+      const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.11, 0.26, 20), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.5 }));
+      cup.position.y = 0.13; g.add(cup);
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.148, 0.012, 8, 20), new THREE.MeshStandardMaterial({ color: 0xf8fafc }));
+      rim.rotation.x = Math.PI / 2; rim.position.y = 0.26; g.add(rim);
+
+      const core = new THREE.Mesh(new THREE.SphereGeometry(0.135, 14, 12), new THREE.MeshStandardMaterial({ color: 0xfde047, roughness: 0.9 }));
+      core.scale.set(1, 0.55, 1); core.position.y = 0.25; g.add(core);
+
+      const mW = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85 });
+      const mY = new THREE.MeshStandardMaterial({ color: 0xfef08a, roughness: 0.85 });
+      const pts = new Array(
+        new Array(0, 0.32, 0, 0.036), new Array(-0.04, 0.31, 0.03, 0.032), new Array(0.04, 0.31, -0.03, 0.034),
+        new Array(-0.03, 0.31, -0.04, 0.03), new Array(0.04, 0.31, 0.04, 0.033), new Array(-0.08, 0.28, 0.04, 0.034),
+        new Array(0.08, 0.28, -0.04, 0.032), new Array(-0.08, 0.28, -0.04, 0.031), new Array(0.08, 0.28, 0.04, 0.035),
+        new Array(0, 0.29, 0.08, 0.034), new Array(0, 0.29, -0.08, 0.033), new Array(-0.1, 0.26, 0, 0.03),
+        new Array(0.1, 0.26, 0, 0.032), new Array(-0.05, 0.27, 0.09, 0.029), new Array(0.05, 0.27, -0.09, 0.031),
+        new Array(-0.06, 0.27, -0.08, 0.03), new Array(0.06, 0.27, 0.08, 0.028), new Array(0.01, 0.34, 0.01, 0.03)
+      );
+      for (let i = 0; i < pts.length; i++) {
+        const p = Reflect.get(pts, i);
+        const k = new THREE.Mesh(new THREE.SphereGeometry(Reflect.get(p, 3), 8, 8), (i % 2 === 0) ? mW : mY);
+        k.position.set(Reflect.get(p, 0), Reflect.get(p, 1), Reflect.get(p, 2));
+        g.add(k);
+      }
+      g.position.set(0.36, 0.28, -0.18);
+      return g;
+    }
+
+    function buildAvatarMesh(role, bodyHex) {
+      const g = new THREE.Group();
+      const bodyMat = new THREE.MeshStandardMaterial({ color: bodyHex, roughness: 0.5 });
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.36, 0.65, 16), bodyMat);
+      body.position.y = 0.32; body.castShadow = true; g.add(body);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.27, 16, 16), new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4 }));
+      head.position.y = 0.82; head.castShadow = true; g.add(head);
+
+      if (role === 'kurokawa') {
+        const hood = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.08, 8, 16), new THREE.MeshStandardMaterial({ color: 0x1e3a8a }));
+        hood.rotation.x = Math.PI / 2; hood.position.set(0, 0.62, 0.04); g.add(hood);
+        g.add(makeGlasses(false));
+      } else if (role === 'sophia') {
+        const hair = new THREE.Mesh(new THREE.SphereGeometry(0.29, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.65), new THREE.MeshStandardMaterial({ color: 0x18181b }));
+        hair.position.set(0, 0.84, 0.02); g.add(hair);
+        const beret = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.24, 0.12, 16), new THREE.MeshStandardMaterial({ color: 0x991b1b }));
+        beret.position.set(0.06, 1.07, 0); beret.rotation.z = -0.22; g.add(beret);
+      } else if (role === 'prof') {
+        const hMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.7 });
+        const bMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.7 });
+        const backHair = new THREE.Mesh(new THREE.SphereGeometry(0.282, 18, 14), hMat);
+        backHair.scale.set(1.02, 0.96, 1.04);
+        backHair.position.set(0, 0.85, 0.045); g.add(backHair);
+        const sideL = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 10), hMat);
+        sideL.scale.set(0.65, 1.15, 1.2); sideL.position.set(-0.23, 0.81, 0.02); g.add(sideL);
+        const sideR = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 10), hMat);
+        sideR.scale.set(0.65, 1.15, 1.2); sideR.position.set(0.23, 0.81, 0.02); g.add(sideR);
+        const frontWave = new THREE.Mesh(new THREE.SphereGeometry(0.16, 14, 10), hMat);
+        frontWave.scale.set(1.35, 0.48, 0.85);
+        frontWave.position.set(0.04, 1.02, -0.09); frontWave.rotation.set(0.25, 0.1, -0.18); g.add(frontWave);
+        const beard = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 10), bMat);
+        beard.scale.set(1.05, 0.95, 0.65); beard.position.set(0, 0.67, -0.22); g.add(beard);
+        const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.07, 8, 16), new THREE.MeshStandardMaterial({ color: 0xb45309 }));
+        scarf.rotation.x = Math.PI / 2; scarf.position.set(0, 0.6, 0); g.add(scarf);
+      } else {
+        const styles = {};
+        const beanieGrp = new THREE.Group();
+        const b1 = new THREE.Mesh(new THREE.SphereGeometry(0.28, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.55), new THREE.MeshStandardMaterial({ color: 0x334155 }));
+        b1.position.y = 0.84; beanieGrp.add(b1);
+        const b2 = new THREE.Mesh(new THREE.TorusGeometry(0.27, 0.045, 8, 16), new THREE.MeshStandardMaterial({ color: 0x1e293b }));
+        b2.rotation.x = Math.PI / 2; b2.position.y = 0.92; beanieGrp.add(b2);
+        g.add(beanieGrp); Reflect.set(styles, 'beanie', beanieGrp);
+
+        const hpGrp = new THREE.Group();
+        const band = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.035, 8, 16, Math.PI), new THREE.MeshStandardMaterial({ color: 0x38bdf8 }));
+        band.position.y = 0.84; hpGrp.add(band);
+        const earL = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.08, 12), new THREE.MeshStandardMaterial({ color: 0x0f172a }));
+        earL.rotation.z = Math.PI / 2; earL.position.set(-0.3, 0.82, 0); hpGrp.add(earL);
+        const earR = earL.clone(); earR.position.set(0.3, 0.82, 0); hpGrp.add(earR);
+        g.add(hpGrp); Reflect.set(styles, 'headphone', hpGrp);
+
+        const sgGrp = makeGlasses(true);
+        g.add(sgGrp); Reflect.set(styles, 'sunglasses', sgGrp);
+
+        const popGrp = makePopcorn();
+        g.add(popGrp); Reflect.set(styles, 'popcorn', popGrp);
+
+        const drkGrp = new THREE.Group();
+        const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.09, 0.28, 12), new THREE.MeshStandardMaterial({ color: 0x38bdf8 }));
+        cup.position.set(-0.36, 0.42, -0.18); drkGrp.add(cup);
+        const straw = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.16, 8), new THREE.MeshStandardMaterial({ color: 0xffffff }));
+        straw.position.set(-0.36, 0.6, -0.18); drkGrp.add(straw);
+        g.add(drkGrp); Reflect.set(styles, 'drink', drkGrp);
+
+        g.userData = { bodyMat: bodyMat, styles: styles };
+      }
+      return g;
+    }
+// === パート5/8 ここまで ===
+// === パート6/8 ここから ===
+    function applyPlayerStyle(actor) {
+      if (!actor.mesh || !actor.mesh.userData.bodyMat) return;
+      actor.mesh.userData.bodyMat.color.setHex(actor.hex);
+      const st = actor.mesh.userData.styles;
+      const keys = Object.keys(st);
+      for (let i = 0; i < keys.length; i++) {
+        const k = Reflect.get(keys, i);
+        Reflect.get(st, k).visible = (k === actor.style);
+      }
+      actor.labelEl.querySelector('.char-name').textContent = actor.name;
+      actor.labelEl.querySelector('.char-name').style.color = actor.color;
+    }
+
+    const commonLoungeRule = '【共通重要ルール】ここは2人が自由に雑談したりくつろいだりするチャットラウンジも兼ねている。スクリーンに動画が流れていなくても「早く映像を流そう」「本編を見よう」「何を映すんだ」などと催促したり急かしたりする発言は絶対に禁止。映像と無関係な日常の雑談や質問にも、その話題のまま自然に乗って会話すること。';
+
+    const npcs = new Array(
+      {
+        id: 'kurokawa', role: 'kurokawa', name: '黒川', r: 0, c: 1, color: '#3b82f6', hex: 0x3b82f6, style: 'npc',
+        persona: '【キャラクター設定：黒川】映画・動画や物事の構造を分析するのが好きな理知的な青年。一人称は「俺」。敬語・丁寧語（です・ます）は絶対に使わない。常に冷静で論理的。「〜だな」「〜じゃないか」「その話の根拠はどこにある？」など落ち着いた分析口調で2〜3文以内で話す。' + commonLoungeRule
+      },
+      {
+        id: 'sophia', role: 'sophia', name: 'ソフィア', r: 2, c: 3, color: '#ef4444', hex: 0xef4444, style: 'npc',
+        persona: '【キャラクター設定：ソフィア】斜に構えた辛口評論家の女性。一人称は「アタシ」。敬語・丁寧語（です・ます）は絶対に使わない。少し気だるげで皮肉屋だが会話には付き合う。「ふうん」「〜わね」「〜じゃないの」「世間の流行りにはすぐ乗せられるのね」など、ツンとした批評家口調で2〜3文以内で話す。' + commonLoungeRule
+      },
+      {
+        id: 'prof', role: 'prof', name: '教授', r: 4, c: 5, color: '#f59e0b', hex: 0x92400e, style: 'npc',
+        persona: '【キャラクター設定：教授】映画史と古典文学・雑学に精通した温厚な老紳士。一人称は「ワシ」。敬語・丁寧語（です・ます）は絶対に使わない。穏やかで博識。「ほう」「〜だね」「〜じゃよ」「それは昔の作品や歴史にも通じる話でね」など、優しく語る口調で2〜3文以内で話す。' + commonLoungeRule
+      }
+    );
+    const player = { id: myPlayerId, role: 'player', name: 'あなた', r: 2, c: 0, color: '#10b981', hex: 0x10b981, style: 'beanie', tx: 0, ty: 0, tz: 0 };
+    const remotePlayers = {};
+
+    function seatPos(r, c) { return { x: (c - 3) * 1.55, y: r * 0.22 + 0.45, z: (r - 2) * 1.75 + 0.72 }; }
+    function createActor3D(actor) {
+      const g = buildAvatarMesh(actor.role, actor.hex);
+      const p = seatPos(actor.r, actor.c);
+      g.position.set(p.x, p.y, p.z);
+      actor.tx = p.x; actor.ty = p.y; actor.tz = p.z; actor.mesh = g;
+      scene.add(g);
+      const lbl = document.createElement('div'); lbl.className = 'char-label-3d';
+      lbl.innerHTML = '<div class="char-name" style="color:' + actor.color + '">' + actor.name + '</div>';
+      labelsWrap.appendChild(lbl); actor.labelEl = lbl;
+      if (actor.role === 'player') applyPlayerStyle(actor);
+    }
+
+    createActor3D(player);
+    for (let i = 0; i < npcs.length; i++) { createActor3D(Reflect.get(npcs, i)); }
+
+    function syncMyPresence() {
+      if (!roomRef) return;
+      roomRef.child('players/' + myPlayerId).set({
+        id: myPlayerId, name: player.name, r: player.r, c: player.c,
+        color: player.color, hex: player.hex, style: player.style, inLobby: inLobby
+      });
+    }
+
+    function isOccupied(r, c) {
+      if (!inLobby && player.r === r && player.c === c) return true;
+      for (let i = 0; i < npcs.length; i++) {
+        const n = Reflect.get(npcs, i);
+        if (n.r === r && n.c === c) return true;
+      }
+      const rKeys = Object.keys(remotePlayers);
+      for (let i = 0; i < rKeys.length; i++) {
+        const rp = Reflect.get(remotePlayers, Reflect.get(rKeys, i));
+        if (!rp.inLobby && rp.r === r && rp.c === c) return true;
+      }
+      return false;
+    }
+
+    const raycaster = new THREE.Raycaster(), mouse = new THREE.Vector2();
+    let isDrag = false, prevX = 0, prevY = 0, downX = 0, downY = 0;
+
+    renderer.domElement.addEventListener('mousedown', function(e) { isDrag = true; prevX = downX = e.clientX; prevY = downY = e.clientY; });
+    window.addEventListener('mouseup', function(e) {
+      isDrag = false;
+      if (Math.hypot(e.clientX - downX, e.clientY - downY) < 5 && currentMode === 'seats' && !inLobby) {
+        const rect = renderer.domElement.getBoundingClientRect();
+        mouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+        mouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+        raycaster.setFromCamera(mouse, camera);
+        const hits = raycaster.intersectObjects(seatMeshes);
+        if (hits.length > 0) {
+          const d = Reflect.get(hits, 0).object.userData;
+          if (!isOccupied(d.r, d.c)) {
+            player.r = d.r; player.c = d.c;
+            const np = seatPos(d.r, d.c);
+            player.tx = np.x; player.ty = np.y; player.tz = np.z;
+            updateNearby();
+            syncMyPresence();
+          }
+        }
+      }
+    });
+    window.addEventListener('mousemove', function(e) {
+      if (!isDrag) return;
+      camYaw -= (e.clientX - prevX) * 0.006;
+      camPitch = Math.max(0.25, Math.min(1.25, camPitch + (e.clientY - prevY) * 0.006));
+      prevX = e.clientX; prevY = e.clientY;
+    });
+    renderer.domElement.addEventListener('wheel', function(e) { camDist = Math.max(9, Math.min(24, camDist + e.deltaY * 0.01)); });
+
+    function getNearbyNpc() {
+      for (let i = 0; i < npcs.length; i++) { const n = Reflect.get(npcs, i); if (Math.abs(player.r - n.r) <= 1 && Math.abs(player.c - n.c) <= 1) return n; }
+      return null;
+    }
+    function updateNearby() {
+      if (inLobby) { logHeader.textContent = '会話エリア: ロビー離席中'; return; }
+      if (currentMode === 'screen') { logHeader.textContent = '会話エリア: スクリーン視聴中（プレイヤーのみ）'; return; }
+      const near = getNearbyNpc();
+      logHeader.textContent = near ? ('会話エリア: ' + near.name + ' の周辺') : '会話エリア: 全体（近くにNPCはいません）';
+    }
+// === パート6/8 ここまで ===
+// === パート7/8 ここから ===
+    let soundOn = true;
+    const recentChatHistory = new Array();
+
+    function playPopSound() {
+      if (!soundOn) return;
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(520, ctx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.065);
+        gain.gain.setValueAtTime(0.06, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.08);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.085);
+      } catch (e) {}
+    }
+
+    function showBubble(actor, text) {
+      if (!actor || !actor.labelEl) return;
+      const old = actor.labelEl.querySelector('.bubble'); if (old) old.remove();
+      const b = document.createElement('div'); b.className = 'bubble'; b.style.borderColor = actor.color; b.textContent = text;
+      actor.labelEl.insertBefore(b, actor.labelEl.firstChild);
+      setTimeout(function() { if (b.parentNode) b.remove(); }, 5000);
+    }
+
+    function renderChatItem(data) {
+      const isRecent = !data.ts || (Date.now() - data.ts < 15000);
+      if (isRecent) playPopSound();
+
+      recentChatHistory.push(data.name + ': ' + data.text);
+      if (recentChatHistory.length > 6) recentChatHistory.shift();
+
+      const box = document.createElement('div'); box.className = 'msg-box'; box.style.borderLeftColor = data.color || '#64748b';
+      box.innerHTML = '<div class="msg-sender" style="color:' + (data.color || '#cbd5e1') + '">' + data.name + '</div><div>' + data.text + '</div>';
+      logMsgs.appendChild(box); logMsgs.scrollTop = logMsgs.scrollHeight;
+
+      if (isRecent) {
+        if (data.senderId === myPlayerId) {
+          if (!inLobby) showBubble(player, data.text);
+        } else if (Reflect.get(remotePlayers, data.senderId)) {
+          const rp = Reflect.get(remotePlayers, data.senderId);
+          if (!rp.inLobby) showBubble(rp, data.text);
+        } else {
+          for (let i = 0; i < npcs.length; i++) {
+            const n = Reflect.get(npcs, i);
+            if (n.id === data.senderId) showBubble(n, data.text);
+          }
+        }
+
+        if (danmakuOn && data.isPlayer && currentMode === 'screen') {
+          const d = document.createElement('div'); d.className = 'danmaku-item';
+          d.style.top = (Math.floor(Math.random() * 75) + 10) + '%'; d.textContent = data.text;
+          document.getElementById('danmaku-layer').appendChild(d); setTimeout(function() { d.remove(); }, 6200);
+        }
+      }
+    }
+
+    function pushChatMessage(senderId, name, text, color, isPlayer) {
+      const item = { senderId: senderId, name: name, text: text, color: color, isPlayer: isPlayer, ts: Date.now() };
+      if (roomRef) {
+        roomRef.child('messages').push(item);
+      } else {
+        renderChatItem(item);
+      }
+    }
+
+    function triggerClosedTheater() {
+      apiLimitReached = true;
+      document.getElementById('closed-overlay').style.display = 'flex';
+      if (roomRef) roomRef.child('closed').set(true);
+    }
+
+    async function askGeminiNpc(npc, userText) {
+      const apiKey = localStorage.getItem('theater_gemini_key') || '';
+      if (!apiKey || apiLimitReached) return;
+      const vidInfo = currentVideoId ? ('現在スクリーンにはYouTube動画(ID: ' + currentVideoId + ')がセットされている。') : '現在スクリーンに動画はセットされておらず、2人は雑談ラウンジとしてくつろいでいる状態である（動画再生を催促しないこと）。';
+      const histText = recentChatHistory.length > 0 ? ('\n【直近の会話の流れ】\n' + recentChatHistory.join('\n')) : '';
+      const userPrompt = vidInfo + histText + '\n\n今の観客の発言: 「' + userText + '」\n上の設定と口調を絶対に崩さず、2〜3文以内で自然に返答せよ。';
+      const apiHost = 'https:' + '//generativelanguage.googleapis.' + 'com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=';
+      const ep = apiHost + encodeURIComponent(apiKey);
+      try {
+        const res = await fetch(ep, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            systemInstruction: { parts: new Array({ text: npc.persona }) },
+            contents: new Array({ role: 'user', parts: new Array({ text: userPrompt }) })
+          })
+        });
+        if (res.status === 429) {
+          triggerClosedTheater();
+          return;
+        }
+        const json = await res.json();
+        if (!res.ok) {
+          const errMsg = (json && json.error && json.error.message) ? json.error.message : ('HTTP ' + res.status);
+          renderChatItem({ senderId: 'sys', name: 'システム', text: 'AI応答エラー: ' + errMsg, color: '#f87171', isPlayer: false });
+          return;
+        }
+        const cands = json && json.candidates;
+        if (cands && cands.length > 0) {
+          const reply = Reflect.get(cands, 0).content.parts.map(function(p) { return p.text; }).join('').trim();
+          if (reply) pushChatMessage(npc.id, npc.name, reply, npc.color, false);
+        }
+      } catch (err) {
+        renderChatItem({ senderId: 'sys', name: 'システム', text: 'AI通信エラー: ' + err.message, color: '#f87171', isPlayer: false });
+      }
+    }
+
+    function handleSend() {
+      const inp = document.getElementById('chat-input'), txt = inp.value.trim();
+      if (!txt) return;
+      inp.value = '';
+      pushChatMessage(myPlayerId, player.name, txt, player.color, true);
+      if (currentMode === 'seats' && !inLobby) {
+        const near = getNearbyNpc();
+        if (near) askGeminiNpc(near, txt);
+      }
+    }
+
+    function extractYtId(url) {
+      const m = url.match(/(?:v=|youtu\.be\/|embed\/|shorts\/)([a-zA-Z0-9_-]{11})/);
+      return m ? Reflect.get(m, 1) : (url.length === 11 ? url : '');
+    }
+
+    function loadYtVideo(vid, broadcast) {
+      if (!vid) return;
+      currentVideoId = vid;
+      if (broadcast && roomRef) {
+        roomRef.child('video').set({ id: vid, state: 'play', time: 0, updatedBy: myPlayerId, ts: Date.now() });
+      }
+      if (!ytReady) return;
+      if (ytPlayer) {
+        ytPlayer.loadVideoById(vid);
+      } else {
+        ytPlayer = new YT.Player('yt-player-frame', {
+          videoId: vid,
+          playerVars: { rel: 0, modestbranding: 1 },
+          events: {
+            onStateChange: function(e) {
+              if (isSyncingYt || !roomRef) return;
+              const st = (e.data === 1) ? 'play' : (e.data === 2 ? 'pause' : '');
+              if (st) {
+                roomRef.child('video').set({ id: currentVideoId, state: st, time: ytPlayer.getCurrentTime(), updatedBy: myPlayerId, ts: Date.now() });
+              }
+            }
+          }
+        });
+      }
+    }
+// === パート7/8 ここまで ===
+// === パート8/8 ここから ===
+    function joinRoom(roomId) {
+      if (!fbDb) {
+        alert('Firebaseの設定（firebaseConfig）が未入力か読み込み中のため、オフラインモードで動作します。');
+        return;
+      }
+      if (roomRef) {
+        roomRef.child('players/' + myPlayerId).remove();
+        roomRef.off();
+      }
+      currentRoomId = roomId || 'cinema-01';
+      document.getElementById('room-badge').textContent = '部屋: ' + currentRoomId;
+      roomRef = fbDb.ref('rooms/' + currentRoomId);
+      roomRef.child('players/' + myPlayerId).onDisconnect().remove();
+
+      roomRef.child('players').on('value', function(snap) {
+        const val = snap.val() || {};
+        const ids = Object.keys(val);
+        for (let i = 0; i < ids.length; i++) {
+          const id = Reflect.get(ids, i);
+          if (id === myPlayerId) continue;
+          const d = Reflect.get(val, id);
+          let rp = Reflect.get(remotePlayers, id);
+          if (!rp) {
+            rp = { id: id, role: 'player', name: d.name, r: d.r, c: d.c, color: d.color, hex: d.hex, style: d.style, inLobby: d.inLobby, tx: 0, ty: 0, tz: 0 };
+            createActor3D(rp);
+            Reflect.set(remotePlayers, id, rp);
+          }
+          rp.name = d.name; rp.r = d.r; rp.c = d.c; rp.color = d.color; rp.hex = d.hex; rp.style = d.style; rp.inLobby = d.inLobby;
+          const pos = seatPos(d.r, d.c);
+          rp.tx = pos.x; rp.ty = pos.y; rp.tz = pos.z;
+          applyPlayerStyle(rp);
+          rp.mesh.visible = !d.inLobby;
+          rp.labelEl.style.display = d.inLobby ? 'none' : 'flex';
+        }
+        const curIds = Object.keys(remotePlayers);
+        for (let i = 0; i < curIds.length; i++) {
+          const cid = Reflect.get(curIds, i);
+          if (!Reflect.get(val, cid)) {
+            const rem = Reflect.get(remotePlayers, cid);
+            scene.remove(rem.mesh); rem.labelEl.remove();
+            Reflect.deleteProperty(remotePlayers, cid);
+          }
+        }
+      });
+
+      logMsgs.innerHTML = '';
+      recentChatHistory.length = 0;
+      roomRef.child('messages').limitToLast(40).on('child_added', function(snap) {
+        const msg = snap.val();
+        if (msg) {
+          renderChatItem(msg);
+          if (msg.isPlayer && msg.senderId !== myPlayerId && currentMode === 'seats' && !inLobby) {
+            const near = getNearbyNpc();
+            if (near) askGeminiNpc(near, msg.text);
+          }
+        }
+      });
+
+      roomRef.child('messages').on('value', function(snap) {
+        if (!snap.exists()) {
+          logMsgs.innerHTML = '';
+          recentChatHistory.length = 0;
+        }
+      });
+
+      roomRef.child('video').on('value', function(snap) {
+        const v = snap.val();
+        if (!v || !v.id || v.updatedBy === myPlayerId) return;
+        isSyncingYt = true;
+        if (v.id !== currentVideoId) loadYtVideo(v.id, false);
+        if (ytPlayer && ytPlayer.seekTo) {
+          ytPlayer.seekTo(v.time || 0, true);
+          if (v.state === 'play') ytPlayer.playVideo();
+          if (v.state === 'pause') ytPlayer.pauseVideo();
+        }
+        setTimeout(function() { isSyncingYt = false; }, 800);
+      });
+
+      roomRef.child('closed').on('value', function(snap) {
+        if (snap.val() === true) {
+          apiLimitReached = true;
+          document.getElementById('closed-overlay').style.display = 'flex';
+        }
+      });
+
+      syncMyPresence();
+    }
+
+    function switchMode(mode) {
+      currentMode = mode;
+      document.getElementById('screen-view').style.display = (mode === 'screen') ? 'flex' : 'none';
+      document.getElementById('btn-mode-seats').classList.toggle('active', mode === 'seats');
+      document.getElementById('btn-mode-screen').classList.toggle('active', mode === 'screen');
+      updateNearby();
+    }
+
+    document.getElementById('btn-lobby-exit').onclick = function() {
+      inLobby = true; player.mesh.visible = false; player.labelEl.style.display = 'none';
+      document.getElementById('lobby-overlay').style.display = 'flex';
+      updateNearby(); syncMyPresence();
+    };
+    document.getElementById('btn-reenter').onclick = function() {
+      const nm = document.getElementById('lobby-name').value.trim();
+      const rm = document.getElementById('lobby-room').value.trim() || 'cinema-01';
+      const ak = document.getElementById('lobby-apikey').value.trim();
+      if (nm) player.name = nm;
+      player.hex = selectedHex;
+      player.color = selectedColor;
+      player.style = selectedStyle;
+      if (ak) {
+        localStorage.setItem('theater_gemini_key', ak);
+      } else {
+        localStorage.removeItem('theater_gemini_key');
+      }
+      const hasHostKey = !!(localStorage.getItem('theater_gemini_key'));
+      document.getElementById('btn-clear-chat').style.display = hasHostKey ? 'inline-flex' : 'none';
+      inLobby = false; applyPlayerStyle(player); player.mesh.visible = true; player.labelEl.style.display = 'flex';
+      document.getElementById('lobby-overlay').style.display = 'none';
+      switchMode('seats');
+      if (rm !== currentRoomId || !roomRef) { joinRoom(rm); } else { syncMyPresence(); }
+    };
+
+    document.getElementById('btn-clear-chat').onclick = function() {
+      if (!confirm('この部屋のチャット履歴とAIの会話記憶を全員の画面からリセットしますか？')) return;
+      logMsgs.innerHTML = '';
+      recentChatHistory.length = 0;
+      if (roomRef) roomRef.child('messages').remove();
+    };
+
+    document.getElementById('btn-yt-load').onclick = function() {
+      const vid = extractYtId(document.getElementById('yt-url-input').value.trim());
+      if (vid) loadYtVideo(vid, true);
+    };
+    document.getElementById('btn-send').onclick = handleSend;
+    document.getElementById('chat-input').onkeydown = function(e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSend(); } };
+    document.getElementById('btn-mode-seats').onclick = function() { if (!inLobby) switchMode('seats'); };
+    document.getElementById('btn-mode-screen').onclick = function() { if (!inLobby) switchMode('screen'); };
+    document.getElementById('btn-sound').onclick = function() { soundOn = !soundOn; this.textContent = soundOn ? '通知音: ON' : '通知音: OFF'; if (soundOn) playPopSound(); };
+    document.getElementById('btn-log-side').onclick = function() { logLeft = !logLeft; document.getElementById('main-container').classList.toggle('log-left', logLeft); this.textContent = logLeft ? 'ログ位置: 左' : 'ログ位置: 右'; };
+    document.getElementById('btn-log-toggle').onclick = function() { const p = document.getElementById('log-panel'); p.classList.toggle('collapsed'); this.textContent = p.classList.contains('collapsed') ? 'ログを開く' : 'ログを隠す'; setTimeout(onResize, 50); };
+    document.getElementById('btn-danmaku').onclick = function() { danmakuOn = !danmakuOn; this.textContent = danmakuOn ? 'プレイヤー弾幕: ON' : 'プレイヤー弾幕: OFF'; };
+
+    function onResize() {
+      if (wrap.clientWidth === 0) return;
+      camera.aspect = wrap.clientWidth / wrap.clientHeight; camera.updateProjectionMatrix(); renderer.setSize(wrap.clientWidth, wrap.clientHeight);
+    }
+    window.addEventListener('resize', onResize);
+
+    const projVec = new THREE.Vector3();
+    function animate() {
+      requestAnimationFrame(animate);
+      if (currentMode === 'seats' && !inLobby) {
+        camera.position.x = Math.sin(camYaw) * Math.cos(camPitch) * camDist;
+        camera.position.y = Math.sin(camPitch) * camDist + 1.5;
+        camera.position.z = Math.cos(camYaw) * Math.cos(camPitch) * camDist + 1.0;
+        camera.lookAt(0, 1.0, -0.5);
+        const list = new Array(player, Reflect.get(npcs, 0), Reflect.get(npcs, 1), Reflect.get(npcs, 2));
+        const rKeys = Object.keys(remotePlayers);
+        for (let i = 0; i < rKeys.length; i++) { list.push(Reflect.get(remotePlayers, Reflect.get(rKeys, i))); }
+        for (let i = 0; i < list.length; i++) {
+          const a = Reflect.get(list, i);
+          if (!a.mesh.visible) continue;
+          a.mesh.position.x += (a.tx - a.mesh.position.x) * 0.15;
+          a.mesh.position.y += (a.ty - a.mesh.position.y) * 0.15;
+          a.mesh.position.z += (a.tz - a.mesh.position.z) * 0.15;
+          projVec.set(a.mesh.position.x, a.mesh.position.y + 1.4, a.mesh.position.z);
+          projVec.project(camera);
+          a.labelEl.style.left = ((projVec.x * 0.5 + 0.5) * wrap.clientWidth) + 'px';
+          a.labelEl.style.top = ((-projVec.y * 0.5 + 0.5) * wrap.clientHeight) + 'px';
+        }
+        renderer.render(scene, camera);
+      }
+    }
+    updateNearby();
+    animate();
+  }
+</script>
+</body>
+</html>
+// === パート8/8 ここまで ===
+
