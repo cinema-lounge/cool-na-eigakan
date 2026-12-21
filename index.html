@@ -258,9 +258,14 @@
       </div>
       <div id="screen-view">
         <div class="yt-bar">
-          <input type="text" id="yt-url-input" class="lobby-input" placeholder="YouTubeのURLを貼り付け（例: https://youtube.com...）">
+          <input type="text" id="yt-url-input" class="lobby-input" placeholder="YouTubeのURLを貼り付け（タイトル自動取得）">
           <button id="btn-yt-load" class="active" style="white-space:nowrap;">2人の画面に読込</button>
         </div>
+        <div class="yt-bar">
+          <input type="text" id="yt-memo-input" class="lobby-input" placeholder="NPC用作品メモ（任意：概要欄・あらすじ・字幕などを貼るとAIの理解度が上がります）">
+          <button id="btn-yt-memo" style="white-space:nowrap;">メモをAIに共有</button>
+        </div>
+        <div id="yt-title-badge" style="width:100%; max-width:960px; font-size:12px; color:#94a3b8; margin-bottom:6px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">視聴中: なし</div>
         <div class="video-wrap">
           <div id="yt-player-frame"></div>
           <div id="danmaku-layer"></div>
@@ -285,7 +290,7 @@
       <div class="lobby-title">シアターロビー（入室・着替え設定）</div>
       <div class="lobby-row">
         <label class="lobby-label">ルームID（2人で同じ合言葉を入力）</label>
-        <input type="text" id="lobby-room" class="lobby-input" value="cinema-01" maxlength="20">
+        <input type="text" id="lobby-room" class="lobby-input" value="" placeholder="6文字以上の合言葉を入力" maxlength="20">
       </div>
       <div class="lobby-row">
         <label class="lobby-label">ニックネーム</label>
@@ -704,6 +709,9 @@
 // === パート6/8 ここまで ===
 // === パート7/8 ここから ===
     let soundOn = true;
+    let currentVideoTitle = '';
+    let currentVideoAuthor = '';
+    let currentVideoMemo = '';
     const recentChatHistory = new Array();
 
     function playPopSound() {
@@ -781,10 +789,45 @@
       if (roomRef) roomRef.child('closed').set(true);
     }
 
+    function updateTitleBadge() {
+      const badge = document.getElementById('yt-title-badge');
+      if (!badge) return;
+      let txt = currentVideoTitle ? ('視聴中: 「' + currentVideoTitle + '」' + (currentVideoAuthor ? ' / ' + currentVideoAuthor : '')) : '視聴中: なし';
+      if (currentVideoMemo) txt += ' ｜ メモ共有済';
+      badge.textContent = txt;
+    }
+
+    async function fetchYtMeta(vid) {
+      const oembedHost = 'https:' + '//noembed.' + 'com/embed?url=https%3A%2F%2Fwww.youtube.' + 'com%2Fwatch%3Fv%3D';
+      try {
+        const res = await fetch(oembedHost + encodeURIComponent(vid));
+        const data = await res.json();
+        if (data && data.title) {
+          currentVideoTitle = data.title;
+          currentVideoAuthor = data.author_name || '';
+          updateTitleBadge();
+          if (roomRef) {
+            roomRef.child('videoMeta').set({ title: currentVideoTitle, author: currentVideoAuthor, memo: currentVideoMemo });
+          }
+        }
+      } catch (e) {}
+    }
+
     async function askGeminiNpc(npc, userText) {
       const apiKey = localStorage.getItem('theater_gemini_key') || '';
       if (!apiKey || apiLimitReached) return;
-      const vidInfo = currentVideoId ? ('現在スクリーンにはYouTube動画(ID: ' + currentVideoId + ')がセットされている。') : '現在スクリーンに動画はセットされておらず、2人は雑談ラウンジとしてくつろいでいる状態である（動画再生を催促しないこと）。';
+
+      let vidInfo = '';
+      if (currentVideoTitle || currentVideoId || currentVideoMemo) {
+        vidInfo = '【現在の作品・動画情報】\n';
+        if (currentVideoTitle) vidInfo += 'タイトル: 「' + currentVideoTitle + '」\n';
+        if (currentVideoAuthor) vidInfo += '投稿者・チャンネル: ' + currentVideoAuthor + '\n';
+        if (currentVideoMemo) vidInfo += '観客からの作品メモ・内容: ' + currentVideoMemo + '\n';
+        vidInfo += '※上記のタイトルやメモから分かる作品知識・文脈を自然に踏まえて会話すること。';
+      } else {
+        vidInfo = '現在スクリーンに動画はセットされておらず、2人は雑談ラウンジとしてくつろいでいる状態である（動画再生を催促しないこと）。';
+      }
+
       const histText = recentChatHistory.length > 0 ? ('\n【直近の会話の流れ】\n' + recentChatHistory.join('\n')) : '';
       const userPrompt = vidInfo + histText + '\n\n今の観客の発言: 「' + userText + '」\n上の設定と口調を絶対に崩さず、2〜3文以内で自然に返答せよ。';
       const apiHost = 'https:' + '//generativelanguage.googleapis.' + 'com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=';
@@ -837,8 +880,11 @@
     function loadYtVideo(vid, broadcast) {
       if (!vid) return;
       currentVideoId = vid;
-      if (broadcast && roomRef) {
-        roomRef.child('video').set({ id: vid, state: 'play', time: 0, updatedBy: myPlayerId, ts: Date.now() });
+      if (broadcast) {
+        fetchYtMeta(vid);
+        if (roomRef) {
+          roomRef.child('video').set({ id: vid, state: 'play', time: 0, updatedBy: myPlayerId, ts: Date.now() });
+        }
       }
       if (!ytReady) return;
       if (ytPlayer) {
@@ -939,6 +985,16 @@
         setTimeout(function() { isSyncingYt = false; }, 800);
       });
 
+      roomRef.child('videoMeta').on('value', function(snap) {
+        const meta = snap.val();
+        if (!meta) return;
+        currentVideoTitle = meta.title || '';
+        currentVideoAuthor = meta.author || '';
+        currentVideoMemo = meta.memo || '';
+        document.getElementById('yt-memo-input').value = currentVideoMemo;
+        updateTitleBadge();
+      });
+
       roomRef.child('closed').on('value', function(snap) {
         if (snap.val() === true) {
           apiLimitReached = true;
@@ -993,6 +1049,14 @@
     document.getElementById('btn-yt-load').onclick = function() {
       const vid = extractYtId(document.getElementById('yt-url-input').value.trim());
       if (vid) loadYtVideo(vid, true);
+    };
+    document.getElementById('btn-yt-memo').onclick = function() {
+      currentVideoMemo = document.getElementById('yt-memo-input').value.trim();
+      updateTitleBadge();
+      if (roomRef) {
+        roomRef.child('videoMeta').set({ title: currentVideoTitle, author: currentVideoAuthor, memo: currentVideoMemo });
+      }
+      renderChatItem({ senderId: 'sys', name: 'システム', text: '作品メモをAIと相棒に共有しました。', color: '#38bdf8', isPlayer: false });
     };
     document.getElementById('btn-send').onclick = handleSend;
     document.getElementById('chat-input').onkeydown = function(e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSend(); } };
