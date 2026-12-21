@@ -746,8 +746,10 @@
       const isRecent = !data.ts || (Date.now() - data.ts < 15000);
       if (isRecent) playPopSound();
 
-      recentChatHistory.push(data.name + ': ' + data.text);
-      if (recentChatHistory.length > 6) recentChatHistory.shift();
+      if (data.senderId !== 'sys') {
+        recentChatHistory.push(data.name + ': ' + data.text);
+        if (recentChatHistory.length > 6) recentChatHistory.shift();
+      }
 
       const box = document.createElement('div'); box.className = 'msg-box'; box.style.borderLeftColor = data.color || '#64748b';
       box.innerHTML = '<div class="msg-sender" style="color:' + (data.color || '#cbd5e1') + '">' + data.name + '</div><div>' + data.text + '</div>';
@@ -813,17 +815,48 @@
       } catch (e) {}
     }
 
+    async function fetchWebPageText(targetUrl) {
+      if (!targetUrl || targetUrl.indexOf('youtu') !== -1) return '';
+      const readerHost = 'https:' + '//r.jina.' + 'ai/';
+      try {
+        const res = await fetch(readerHost + targetUrl);
+        if (!res.ok) return '';
+        const raw = await res.text();
+        if (!raw || raw.length < 40) return '';
+        const cleaned = raw.replace(/\s+/g, ' ').trim();
+        return cleaned.substring(0, 2600);
+      } catch (e) {
+        return '';
+      }
+    }
+
     async function askGeminiNpc(npc, userText) {
       const apiKey = localStorage.getItem('theater_gemini_key') || '';
       if (!apiKey || apiLimitReached) return;
 
+      const combinedText = userText + ' ' + currentVideoMemo;
+      const urlMatch = combinedText.match(/https?:\/\/[^\s　]+/);
+      let fetchedArticle = '';
+      if (urlMatch) {
+        const foundUrl = Reflect.get(urlMatch, 0);
+        if (foundUrl.indexOf('youtu') === -1) {
+          fetchedArticle = await fetchWebPageText(foundUrl);
+          if (fetchedArticle) {
+            renderChatItem({ senderId: 'sys', name: 'システム', text: '[URL記事読込完了] ページ内容を取得しました。', color: '#38bdf8', isPlayer: false });
+          } else {
+            renderChatItem({ senderId: 'sys', name: 'システム', text: '[URL読込不可] サイト側の制限で直接読めませんでした（本文をコピペすると読めます）。', color: '#fbbf24', isPlayer: false });
+          }
+        }
+      }
+
       let vidInfo = '';
-      if (currentVideoTitle || currentVideoId || currentVideoMemo) {
-        vidInfo = '【現在の作品・動画情報】\n';
-        if (currentVideoTitle) vidInfo += 'タイトル: 「' + currentVideoTitle + '」\n';
+      if (currentVideoTitle || currentVideoId || currentVideoMemo || fetchedArticle) {
+        vidInfo = '【現在の作品・記事・参考情報】\n';
+        if (currentVideoTitle) vidInfo += '動画タイトル: 「' + currentVideoTitle + '」\n';
         if (currentVideoAuthor) vidInfo += '投稿者・チャンネル: ' + currentVideoAuthor + '\n';
-        if (currentVideoMemo) vidInfo += '観客からの作品メモ・内容: ' + currentVideoMemo + '\n';
-        vidInfo += '※上記のタイトルやメモから分かる作品知識・文脈を自然に踏まえて会話すること。';
+        if (currentVideoMemo) vidInfo += '観客からのメモ: ' + currentVideoMemo + '\n';
+        if (fetchedArticle) vidInfo += 'リンク先のWeb記事本文抜粋: ' + fetchedArticle + '\n';
+        vidInfo += '※上記のタイトル・メモ・記事内容から分かる文脈を自然に踏まえて会話すること。';
       } else {
         vidInfo = '現在スクリーンに動画はセットされておらず、2人は雑談ラウンジとしてくつろいでいる状態である（動画再生を催促しないこと）。';
       }
@@ -837,7 +870,6 @@
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            tools: new Array({ urlContext: {} }),
             systemInstruction: { parts: new Array({ text: npc.persona }) },
             contents: new Array({ role: 'user', parts: new Array({ text: userPrompt }) })
           })
@@ -893,7 +925,7 @@
       } else {
         ytPlayer = new YT.Player('yt-player-frame', {
           videoId: vid,
-          playerVars: { rel: 0, modestbranding: 1 },
+          playerVars: { rel: 0, modestbranding: 1, cc_load_policy: 1, cc_lang_pref: 'ja', hl: 'ja' },
           events: {
             onStateChange: function(e) {
               if (isSyncingYt || !roomRef) return;
