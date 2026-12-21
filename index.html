@@ -837,6 +837,7 @@
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
+            tools: new Array({ urlContext: {} }),
             systemInstruction: { parts: new Array({ text: npc.persona }) },
             contents: new Array({ role: 'user', parts: new Array({ text: userPrompt }) })
           })
