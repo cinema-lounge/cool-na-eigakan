@@ -335,8 +335,8 @@
   // =====================================================================
   const firebaseConfig = {
   apiKey: "AIzaSyASp2encWKpTfpsvxtvWxzd54Gw3FwNJWg",
-  authDomain: "cool-na-eigakan.firebaseapp.com",
-  databaseURL: "https://cool-na-eigakan-default-rtdb.firebaseio.com",
+  authDomain: "cool-na-eigakan" + ".firebaseapp.com",
+  databaseURL: "https:" + "//cool-na-eigakan-default-rtdb" + ".firebaseio.com",
   projectId: "cool-na-eigakan",
   storageBucket: "cool-na-eigakan.firebasestorage.app",
   messagingSenderId: "608242754322",
@@ -419,6 +419,7 @@
     let camYaw = 0, camPitch = 0.72, camDist = 16.5;
 
     const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     renderer.setSize(wrap.clientWidth, wrap.clientHeight);
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -459,7 +460,7 @@
         scene.add(group);
       }
     }
-// === パート4/8 ここまで ===
+<!-- === パート4/8 ここまで === -->
 // === パート5/8 ここから ===
     function makeWireRim(cx, fMat) {
       const rg = new THREE.Group();
@@ -593,7 +594,7 @@
       return g;
     }
 // === パート5/8 ここまで ===
-// === パート6/8 ここから ===
+<!-- === パート6/8 ここから === -->
     function applyPlayerStyle(actor) {
       if (!actor.mesh || !actor.mesh.userData.bodyMat) return;
       actor.mesh.userData.bodyMat.color.setHex(actor.hex);
@@ -710,9 +711,10 @@
       const near = getNearbyNpc(player);
       logHeader.textContent = near ? ('会話エリア: ' + near.name + ' の周辺') : '会話エリア: 全体（近くにNPCはいません）';
     }
-// === パート6/8 ここまで ===
-// === パート7/8（前半）ここから ===
+<!-- === パート6/8 ここまで === -->
+<!-- === パート7/8（前半）ここから === -->
     let soundOn = true;
+    let sharedAudioCtx = null;
     let currentVideoTitle = '';
     let currentVideoAuthor = '';
     let currentVideoMemo = '';
@@ -723,18 +725,19 @@
       try {
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
         if (!AudioCtx) return;
-        const ctx = new AudioCtx();
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
+        if (!sharedAudioCtx) sharedAudioCtx = new AudioCtx();
+        if (sharedAudioCtx.state === 'suspended') sharedAudioCtx.resume();
+        const osc = sharedAudioCtx.createOscillator();
+        const gain = sharedAudioCtx.createGain();
         osc.type = 'sine';
-        osc.frequency.setValueAtTime(520, ctx.currentTime);
-        osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.065);
-        gain.gain.setValueAtTime(0.06, ctx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.08);
+        osc.frequency.setValueAtTime(520, sharedAudioCtx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(880, sharedAudioCtx.currentTime + 0.065);
+        gain.gain.setValueAtTime(0.06, sharedAudioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, sharedAudioCtx.currentTime + 0.08);
         osc.connect(gain);
-        gain.connect(ctx.destination);
+        gain.connect(sharedAudioCtx.destination);
         osc.start();
-        osc.stop(ctx.currentTime + 0.085);
+        osc.stop(sharedAudioCtx.currentTime + 0.085);
       } catch (e) {}
     }
 
@@ -818,8 +821,8 @@
         }
       } catch (e) {}
     }
-// === パート7/8（前半）ここまで ===
-// === パート7/8（後半）ここから ===
+<!-- === パート7/8（前半）ここまで === -->
+<!-- === パート7/8（後半）ここから === -->
     let cachedArticleUrl = '';
     let cachedArticleText = '';
 
@@ -952,8 +955,8 @@
         });
       }
     }
-// === パート7/8（後半）ここまで ===
-// === パート8/8 ここから ===
+<!-- === パート7/8（後半）ここまで === -->
+<!-- === パート8/8 ここから === -->
     let heartbeatTimer = null;
 
     function joinRoom(roomId) {
@@ -1073,7 +1076,6 @@
 
       syncMyPresence();
     }
-
     function switchMode(mode) {
       currentMode = mode;
       document.getElementById('screen-view').style.display = (mode === 'screen') ? 'flex' : 'none';
@@ -1143,8 +1145,12 @@
     window.addEventListener('resize', onResize);
 
     const projVec = new THREE.Vector3();
-    function animate() {
+    let lastRenderTime = 0;
+    function animate(now) {
       requestAnimationFrame(animate);
+      if (document.hidden) return;
+      if (now - lastRenderTime < 32) return;
+      lastRenderTime = now;
       if (currentMode === 'seats' && !inLobby) {
         camera.position.x = Math.sin(camYaw) * Math.cos(camPitch) * camDist;
         camera.position.y = Math.sin(camPitch) * camDist + 1.5;
@@ -1156,9 +1162,9 @@
         for (let i = 0; i < list.length; i++) {
           const a = Reflect.get(list, i);
           if (!a.mesh.visible) continue;
-          a.mesh.position.x += (a.tx - a.mesh.position.x) * 0.15;
-          a.mesh.position.y += (a.ty - a.mesh.position.y) * 0.15;
-          a.mesh.position.z += (a.tz - a.mesh.position.z) * 0.15;
+          a.mesh.position.x += (a.tx - a.mesh.position.x) * 0.25;
+          a.mesh.position.y += (a.ty - a.mesh.position.y) * 0.25;
+          a.mesh.position.z += (a.tz - a.mesh.position.z) * 0.25;
           projVec.set(a.mesh.position.x, a.mesh.position.y + 1.4, a.mesh.position.z);
           projVec.project(camera);
           a.labelEl.style.left = ((projVec.x * 0.5 + 0.5) * wrap.clientWidth) + 'px';
@@ -1168,7 +1174,7 @@
       }
     }
     updateNearby();
-    animate();
+    requestAnimationFrame(animate);
   }
 </script>
 </body>
