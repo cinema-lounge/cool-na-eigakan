@@ -616,7 +616,7 @@
       },
       {
         id: 'sophia', role: 'sophia', name: 'ソフィア', r: 2, c: 3, color: '#ef4444', hex: 0xef4444, style: 'npc',
-        persona: '【キャラクター設定：ソフィア】斜に構えた辛口評論家の女性。一人称は「アタシ」。敬語・丁寧語（です・ます）は絶対に使わない。少し気だるげで皮肉屋だが会話には付き合う。「ふうん」「〜わね」「〜じゃないの」「世間の流行りにはすぐ乗せられるのね」など、ツンとした批評家口調で2〜3文以内で話す。' + commonLoungeRule
+        persona: '【キャラクター設定：ソフィア】斜に構えた辛口映画評論家の女性。一人称は「アタシ」。敬語・丁寧語（です・ます）は絶対に使わない。少し気だるげで皮肉屋だが会話には付き合う。「ふうん」「〜わね」「〜じゃないの」「世間の流行りにはすぐ乗せられるのね」など、ツンとした批評家口調で2〜3文以内で話す。' + commonLoungeRule
       },
       {
         id: 'prof', role: 'prof', name: '教授', r: 4, c: 5, color: '#f59e0b', hex: 0x92400e, style: 'npc',
@@ -646,7 +646,7 @@
       if (!roomRef) return;
       roomRef.child('players/' + myPlayerId).set({
         id: myPlayerId, name: player.name, r: player.r, c: player.c,
-        color: player.color, hex: player.hex, style: player.style, inLobby: inLobby
+        color: player.color, hex: player.hex, style: player.style, inLobby: inLobby, ts: Date.now()
       });
     }
 
@@ -907,6 +907,8 @@
     }
 // === パート7/8 ここまで ===
 // === パート8/8 ここから ===
+    let heartbeatTimer = null;
+
     function joinRoom(roomId) {
       if (!fbDb) {
         alert('Firebaseの設定（firebaseConfig）が未入力か読み込み中のため、オフラインモードで動作します。');
@@ -916,18 +918,32 @@
         roomRef.child('players/' + myPlayerId).remove();
         roomRef.off();
       }
+      if (heartbeatTimer) clearInterval(heartbeatTimer);
+
       currentRoomId = roomId || 'cinema-01';
       document.getElementById('room-badge').textContent = '部屋: ' + currentRoomId;
       roomRef = fbDb.ref('rooms/' + currentRoomId);
       roomRef.child('players/' + myPlayerId).onDisconnect().remove();
 
+      heartbeatTimer = setInterval(function() {
+        if (roomRef && !inLobby) syncMyPresence();
+      }, 10000);
+
       roomRef.child('players').on('value', function(snap) {
         const val = snap.val() || {};
+        const now = Date.now();
         const ids = Object.keys(val);
+
         for (let i = 0; i < ids.length; i++) {
           const id = Reflect.get(ids, i);
           if (id === myPlayerId) continue;
           const d = Reflect.get(val, id);
+
+          if (d.ts && (now - d.ts > 35000)) {
+            roomRef.child('players/' + id).remove();
+            continue;
+          }
+
           let rp = Reflect.get(remotePlayers, id);
           if (!rp) {
             rp = { id: id, role: 'player', name: d.name, r: d.r, c: d.c, color: d.color, hex: d.hex, style: d.style, inLobby: d.inLobby, tx: 0, ty: 0, tz: 0 };
@@ -941,10 +957,12 @@
           rp.mesh.visible = !d.inLobby;
           rp.labelEl.style.display = d.inLobby ? 'none' : 'flex';
         }
+
         const curIds = Object.keys(remotePlayers);
         for (let i = 0; i < curIds.length; i++) {
           const cid = Reflect.get(curIds, i);
-          if (!Reflect.get(val, cid)) {
+          const pd = Reflect.get(val, cid);
+          if (!pd || (pd.ts && (now - pd.ts > 35000))) {
             const rem = Reflect.get(remotePlayers, cid);
             scene.remove(rem.mesh); rem.labelEl.remove();
             Reflect.deleteProperty(remotePlayers, cid);
