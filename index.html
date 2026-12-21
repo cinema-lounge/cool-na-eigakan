@@ -828,7 +828,7 @@
         if (!raw || raw.length < 40) return '';
         const cleaned = raw.replace(/\s+/g, ' ').trim();
         cachedArticleUrl = targetUrl;
-        cachedArticleText = cleaned.substring(0, 2600);
+        cachedArticleText = cleaned.substring(0, 6000);
         return cachedArticleText;
       } catch (e) {
         return '';
