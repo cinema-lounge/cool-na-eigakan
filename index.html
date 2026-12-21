@@ -829,6 +829,8 @@
         }
       }
 
+      const wantSearch = !!targetUrl || /(検索して|調べて|ググって)/.test(userText);
+
       let vidInfo = '';
       if (currentVideoTitle || currentVideoId || currentVideoMemo || targetUrl) {
         vidInfo = '【現在の作品・記事・参考情報】\n';
@@ -843,16 +845,24 @@
         vidInfo = '現在スクリーンに動画はセットされておらず、2人は雑談ラウンジとしてくつろいでいる状態である（動画再生を催促しないこと）。';
       }
 
+      if (wantSearch && !targetUrl) {
+        vidInfo += '\n※観客から調査・検索を求められているため、Google検索ツールを使って最新の正確な事実や詳細を調べたうえで、キャラクターの口調を崩さず分かりやすく答えること。';
+      }
+
       const histText = recentChatHistory.length > 0 ? ('\n【直近の会話の流れ】\n' + recentChatHistory.join('\n')) : '';
-      const lengthRule = targetUrl ? '3〜4文以内で具体的に要点をまとめて返答せよ。' : '2〜3文以内で自然に返答せよ。';
+      const lengthRule = wantSearch ? '3〜4文以内で具体的に要点をまとめて返答せよ。' : '2〜3文以内で自然に返答せよ。';
       const userPrompt = vidInfo + histText + '\n\n今の観客の発言: 「' + userText + '」\n上の設定と口調を絶対に崩さず、' + lengthRule;
-      const apiHost = 'https:' + '//generativelanguage.googleapis.' + 'com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=';
+
+      const modelName = wantSearch ? 'gemini-3-flash-preview' : 'gemini-3.5-flash-lite';
+      const apiHost = 'https:' + '//generativelanguage.googleapis.' + 'com/v1beta/models/' + modelName + ':generateContent?key=';
       const ep = apiHost + encodeURIComponent(apiKey);
       const reqBody = {
-        tools: new Array({ googleSearch: {} }),
         systemInstruction: { parts: new Array({ text: npc.persona }) },
         contents: new Array({ role: 'user', parts: new Array({ text: userPrompt }) })
       };
+      if (wantSearch) {
+        reqBody.tools = new Array({ googleSearch: {} });
+      }
 
       try {
         const res = await fetch(ep, {
