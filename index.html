@@ -607,7 +607,7 @@
       actor.labelEl.querySelector('.char-name').style.color = actor.color;
     }
 
-    const commonLoungeRule = '【共通重要ルール】ここは2人が自由に雑談したりくつろいだりするチャットラウンジも兼ねている。スクリーンに動画が流れていなくても「早く映像を流そう」「本編を見よう」「何を映すんだ」などと催促したり急かしたりする発言は絶対に禁止。映像と無関係な日常の雑談や質問にも、その話題のまま自然に乗って会話すること。';
+    const commonLoungeRule = '【共通重要ルール】ここは2人が自由に雑談したりくつろいだりするチャットラウンジも兼ねている。スクリーンに動画が流れていなくても「早く映像を流そう」「本編を見よう」「何を映すんだ」などと催促したり急かしたりする発言は絶対に禁止。映像と無関係な日常の雑談や質問にも自然に乗ること。また、観客から「要約して」「どういう話？」「解説して」と頼まれたときは、「苦手」「面倒」と断ったり逃げたりせず、必ずキャラクターの口調のまま記事や作品の要点を分かりやすく教えてあげること。';
 
     const npcs = new Array(
       {
@@ -839,8 +839,9 @@
       const apiKey = localStorage.getItem('theater_gemini_key') || '';
       if (!apiKey || apiLimitReached) return;
 
-      const combinedText = userText + ' ' + currentVideoMemo;
-      const urlMatch = combinedText.match(/https?:\/\/[^\s　]+/);
+      const combinedText = userText + ' ' + currentVideoMemo + ' ' + recentChatHistory.join(' ');
+      const urlMatch = combinedText.match(/https?:\/\/[a-zA-Z0-9\-._~:/?#[\]@!$&'()*+,;=%]+/);
+
       if (urlMatch) {
         const foundUrl = Reflect.get(urlMatch, 0);
         if (foundUrl.indexOf('youtu') === -1 && foundUrl !== cachedArticleUrl) {
