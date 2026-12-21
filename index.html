@@ -816,91 +816,88 @@
     }
 // === パート7/8（前半）ここまで ===
 // === パート7/8（後半）ここから ===
-    async function callGeminiOnce(apiKey, modelName, persona, userPrompt, useSearch) {
-      const apiHost = 'https:' + '//generativelanguage.googleapis.' + 'com/v1beta/models/' + modelName + ':generateContent?key=';
-      const ep = apiHost + encodeURIComponent(apiKey);
-      const reqBody = {
-        systemInstruction: { parts: new Array({ text: persona }) },
-        contents: new Array({ role: 'user', parts: new Array({ text: userPrompt }) })
-      };
-      if (useSearch) {
-        reqBody.tools = new Array({ googleSearch: {} });
+    let cachedArticleUrl = '';
+    let cachedArticleText = '';
+
+    async function fetchWebPageText(targetUrl) {
+      if (!targetUrl || targetUrl.indexOf('youtu') !== -1) return '';
+      if (targetUrl === cachedArticleUrl && cachedArticleText) return cachedArticleText;
+      const readerHost = 'https:' + '//r.jina.' + 'ai/';
+      try {
+        const res = await fetch(readerHost + targetUrl);
+        if (!res.ok) return '';
+        const raw = await res.text();
+        if (!raw || raw.length < 40) return '';
+        const h1Idx = raw.indexOf('\n# ');
+        const sliced = (h1Idx !== -1) ? raw.substring(h1Idx) : raw;
+        const cleaned = sliced.replace(/\s+/g, ' ').trim();
+        cachedArticleUrl = targetUrl;
+        cachedArticleText = cleaned.substring(0, 6000);
+        return cachedArticleText;
+      } catch (e) {
+        return '';
       }
-      const res = await fetch(ep, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(reqBody)
-      });
-      const json = await res.json();
-      return { ok: res.ok, status: res.status, json: json };
     }
 
     async function askGeminiNpc(npc, userText) {
-      const apiKey = localStorage.getItem('theater_gemini_key') || '';
+      const apiKey = (localStorage.getItem('theater_gemini_key') || '').trim();
       if (!apiKey || apiLimitReached) return;
 
-      const urlMatch = userText.match(/https?:\/\/[a-zA-Z0-9\-._~:/?#[\]@!$&'()*+,;=%]+/);
-      let targetUrl = '';
+      const combinedText = userText + ' ' + currentVideoMemo;
+      const urlMatch = combinedText.match(/https?:\/\/[a-zA-Z0-9\-._~:/?#[\]@!$&'()*+,;=%]+/);
       if (urlMatch) {
         const foundUrl = Reflect.get(urlMatch, 0);
-        if (foundUrl.indexOf('youtu') === -1) {
-          targetUrl = foundUrl;
+        if (foundUrl.indexOf('youtu') === -1 && foundUrl !== cachedArticleUrl) {
+          const fetched = await fetchWebPageText(foundUrl);
+          if (fetched) {
+            const preview = fetched.replace(/^#\s*/, '').substring(0, 35);
+            renderChatItem({ senderId: 'sys', name: 'システム', text: '[URL読込完了: ' + preview + '...]', color: '#38bdf8', isPlayer: false });
+          } else {
+            renderChatItem({ senderId: 'sys', name: 'システム', text: '[URL読込不可] サイト側の制限で取得できませんでした（本文を直接コピペしてください）。', color: '#fbbf24', isPlayer: false });
+          }
         }
       }
 
-      const wantSearch = !!targetUrl || /(検索して|調べて|ググって)/.test(userText);
-
       let vidInfo = '';
-      if (currentVideoTitle || currentVideoId || currentVideoMemo || targetUrl) {
+      if (currentVideoTitle || currentVideoId || currentVideoMemo || cachedArticleText) {
         vidInfo = '【現在の作品・記事・参考情報】\n';
         if (currentVideoTitle) vidInfo += '動画タイトル: 「' + currentVideoTitle + '」\n';
         if (currentVideoAuthor) vidInfo += '投稿者・チャンネル: ' + currentVideoAuthor + '\n';
         if (currentVideoMemo) vidInfo += '観客からのメモ: ' + currentVideoMemo + '\n';
-        if (targetUrl) {
-          vidInfo += '今貼られたWeb記事URL: ' + targetUrl + '\n';
-          vidInfo += '※Google検索ツールを使ってこのURLのページタイトル・記事の具体的な中身・引用されているSNS投稿や出来事を正確に調べたうえで、キャラクターの口調を保ったまま要点がしっかり伝わるように要約・コメントすること。\n';
-        }
+        if (cachedArticleText) vidInfo += '共有されたWeb記事本文: ' + cachedArticleText + '\n';
+        vidInfo += '※上記のタイトル・メモ・記事本文から分かる具体的な事実や文脈を自然に踏まえて会話すること。';
       } else {
         vidInfo = '現在スクリーンに動画はセットされておらず、2人は雑談ラウンジとしてくつろいでいる状態である（動画再生を催促しないこと）。';
       }
 
-      if (wantSearch && !targetUrl) {
-        vidInfo += '\n※観客から調査・検索を求められているため、Google検索ツールを使って最新の正確な事実や詳細を調べたうえで、キャラクターの口調を崩さず分かりやすく答えること。';
-      }
-
       const histText = recentChatHistory.length > 0 ? ('\n【直近の会話の流れ】\n' + recentChatHistory.join('\n')) : '';
-      const lengthRule = wantSearch ? '3〜4文以内で具体的に要点をまとめて返答せよ。' : '2〜3文以内で自然に返答せよ。';
-      const userPrompt = vidInfo + histText + '\n\n今の観客の発言: 「' + userText + '」\n上の設定と口調を絶対に崩さず、' + lengthRule;
+      const userPrompt = vidInfo + histText + '\n\n今の観客の発言: 「' + userText + '」\n上の設定と口調を絶対に崩さず、2〜3文以内で自然に返答せよ。';
+      const apiHost = 'https:' + '//generativelanguage.googleapis.' + 'com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=';
+      const ep = apiHost + encodeURIComponent(apiKey);
 
       try {
-        let result = null;
-        if (wantSearch) {
-          result = await callGeminiOnce(apiKey, 'gemini-2.5-flash', npc.persona, userPrompt, true);
-          if (!result.ok && result.status !== 429) {
-            result = await callGeminiOnce(apiKey, 'gemini-3.5-flash-lite', npc.persona, userPrompt, false);
-          }
-        } else {
-          result = await callGeminiOnce(apiKey, 'gemini-3.5-flash-lite', npc.persona, userPrompt, false);
-        }
-
-        if (result.status === 429) {
-          triggerClosedTheater();
+        const res = await fetch(ep, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            systemInstruction: { parts: new Array({ text: npc.persona }) },
+            contents: new Array({ role: 'user', parts: new Array({ text: userPrompt }) })
+          })
+        });
+        if (res.status === 429) {
+          renderChatItem({ senderId: 'sys', name: 'システム', text: 'AIの1分間あたりの送信上限に達しました。1分ほど待ってからもう一度話しかけてください。', color: '#fbbf24', isPlayer: false });
           return;
         }
-        if (!result.ok) {
-          const errMsg = (result.json && result.json.error && result.json.error.message) ? result.json.error.message : ('HTTP ' + result.status);
+        const json = await res.json();
+        if (!res.ok) {
+          const errMsg = (json && json.error && json.error.message) ? json.error.message : ('HTTP ' + res.status);
           renderChatItem({ senderId: 'sys', name: 'システム', text: 'AI応答エラー: ' + errMsg, color: '#f87171', isPlayer: false });
           return;
         }
-        const cands = result.json && result.json.candidates;
+        const cands = json && json.candidates;
         if (cands && cands.length > 0) {
-          const parts = Reflect.get(cands, 0).content && Reflect.get(cands, 0).content.parts ? Reflect.get(cands, 0).content.parts : new Array();
-          const reply = parts.map(function(p) { return p.text || ''; }).join('').trim();
-          if (reply) {
-            pushChatMessage(npc.id, npc.name, reply, npc.color, false);
-          } else {
-            renderChatItem({ senderId: 'sys', name: 'システム', text: 'AIから空の返答が返りました（表現規制等）。別の聞き方を試してください。', color: '#fbbf24', isPlayer: false });
-          }
+          const reply = Reflect.get(cands, 0).content.parts.map(function(p) { return p.text || ''; }).join('').trim();
+          if (reply) pushChatMessage(npc.id, npc.name, reply, npc.color, false);
         }
       } catch (err) {
         renderChatItem({ senderId: 'sys', name: 'システム', text: 'AI通信エラー: ' + err.message, color: '#f87171', isPlayer: false });
