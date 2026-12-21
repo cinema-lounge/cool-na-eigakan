@@ -696,14 +696,18 @@
     });
     renderer.domElement.addEventListener('wheel', function(e) { camDist = Math.max(9, Math.min(24, camDist + e.deltaY * 0.01)); });
 
-    function getNearbyNpc() {
-      for (let i = 0; i < npcs.length; i++) { const n = Reflect.get(npcs, i); if (Math.abs(player.r - n.r) <= 1 && Math.abs(player.c - n.c) <= 1) return n; }
+    function getNearbyNpc(actor) {
+      const target = actor || player;
+      for (let i = 0; i < npcs.length; i++) {
+        const n = Reflect.get(npcs, i);
+        if (Math.abs(target.r - n.r) <= 1 && Math.abs(target.c - n.c) <= 1) return n;
+      }
       return null;
     }
     function updateNearby() {
       if (inLobby) { logHeader.textContent = '会話エリア: ロビー離席中'; return; }
       if (currentMode === 'screen') { logHeader.textContent = '会話エリア: スクリーン視聴中（プレイヤーのみ）'; return; }
-      const near = getNearbyNpc();
+      const near = getNearbyNpc(player);
       logHeader.textContent = near ? ('会話エリア: ' + near.name + ' の周辺') : '会話エリア: 全体（近くにNPCはいません）';
     }
 // === パート6/8 ここまで ===
@@ -1019,9 +1023,13 @@
         const msg = snap.val();
         if (msg) {
           renderChatItem(msg);
-          if (msg.isPlayer && msg.senderId !== myPlayerId && currentMode === 'seats' && !inLobby) {
-            const near = getNearbyNpc();
-            if (near) askGeminiNpc(near, msg.text);
+          const isRecent = !msg.ts || (Date.now() - msg.ts < 15000);
+          if (isRecent && msg.isPlayer && msg.senderId !== myPlayerId) {
+            const senderRp = Reflect.get(remotePlayers, msg.senderId);
+            if (senderRp && !senderRp.inLobby) {
+              const near = getNearbyNpc(senderRp);
+              if (near) askGeminiNpc(near, msg.text);
+            }
           }
         }
       });
