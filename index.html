@@ -108,17 +108,12 @@
     color: #94a3b8;
     pointer-events: none;
   }
-<!-- === パート1/8 ここまで === -->
-<!-- === パート2/8 ここから === -->
+/* === パート1/8 ここまで === */
+/* === パート2/8 ここから === */
   #lobby-overlay {
     display: flex;
     position: fixed;
-    top: 0;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    width: 100vw;
-    height: 100vh;
+    inset: 0;
     z-index: 9999;
     background: rgba(6, 9, 16, 0.96);
     flex-direction: column;
@@ -134,7 +129,6 @@
     padding: 20px;
     width: 100%;
     max-width: 440px;
-    margin: auto;
     box-shadow: 0 12px 32px rgba(0,0,0,0.85);
   }
   .lobby-title { font-size: 17px; font-weight: bold; margin-bottom: 12px; color: #f8fafc; }
@@ -467,8 +461,8 @@
         scene.add(group);
       }
     }
-// <!-- === パート4/8 ここまで === -->
-// <!-- === パート5/8 ここから === -->
+// === パート4/8 ここまで ===
+// === パート5/8 ここから ===
     function makeWireRim(cx, fMat) {
       const rg = new THREE.Group();
       const topB = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.018, 0.022), fMat); topB.position.set(cx, 0.045, 0); rg.add(topB);
@@ -600,8 +594,8 @@
       }
       return g;
     }
-// <!-- === パート5/8 ここまで === -->
-// <!-- === パート6/8 ここから === -->
+// === パート5/8 ここまで ===
+// === パート6/8 ここから ===
     function applyPlayerStyle(actor) {
       if (!actor.mesh || !actor.mesh.userData.bodyMat) return;
       actor.mesh.userData.bodyMat.color.setHex(actor.hex);
@@ -734,8 +728,8 @@
       const near = getNearbyNpc(player);
       logHeader.textContent = near ? ('会話エリア: ' + near.name + ' の周辺') : '会話エリア: 全体（近くにNPCはいません）';
     }
-// <!-- === パート6/8 ここまで === -->
-// <!-- === パート7/8（前半）ここから === -->
+// === パート6/8 ここまで ===
+// === パート7/8（前半）ここから ===
     let soundOn = true;
     let sharedAudioCtx = null;
     let currentVideoTitle = '';
@@ -897,8 +891,8 @@
         }
       } catch (e) {}
     }
-// <!-- === パート7/8（前半）ここまで === -->
-// <!-- === パート7/8（後半）ここから === -->
+// === パート7/8（前半）ここまで ===
+// === パート7/8（後半）ここから ===
     let cachedArticleUrl = '';
     let cachedArticleText = '';
 
@@ -1081,8 +1075,8 @@
         });
       }
     }
-// <!-- === パート7/8（後半）ここまで === -->
-// <!-- === パート8/8（前半）ここから === -->
+// === パート7/8（後半）ここまで ===
+// === パート8/8（前半）ここから ===
     let heartbeatTimer = null;
 
     function joinRoom(roomId) {
@@ -1225,8 +1219,8 @@
 
       syncMyPresence();
     }
-// <!-- === パート8/8（前半）ここまで === -->
-// <!-- === パート8/8（後半）ここから === -->
+// === パート8/8（前半）ここまで ===
+// === パート8/8（後半）ここから ===
     function switchMode(mode) {
       currentMode = mode;
       document.getElementById('screen-view').style.display = (mode === 'screen') ? 'flex' : 'none';
