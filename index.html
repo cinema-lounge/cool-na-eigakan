@@ -258,8 +258,10 @@
       </div>
       <div id="screen-view">
         <div class="yt-bar">
-          <input type="text" id="yt-url-input" class="lobby-input" placeholder="YouTubeのURLを貼り付け（タイトル自動取得）">
+          <input type="text" id="yt-url-input" class="lobby-input" placeholder="YouTubeのURLを貼り付け（動画・再生リスト対応）">
           <button id="btn-yt-load" class="active" style="white-space:nowrap;">2人の画面に読込</button>
+          <button id="btn-yt-prev" title="リストの前の曲へ" style="white-space:nowrap;">⏮ 前へ</button>
+          <button id="btn-yt-next" title="リストの次の曲へ" style="white-space:nowrap;">⏭ 次へ</button>
         </div>
         <div class="yt-bar">
           <input type="text" id="yt-memo-input" class="lobby-input" placeholder="NPC用作品メモ（任意：概要欄・あらすじ・字幕などを貼るとAIの理解度が上がります）">
@@ -1052,6 +1054,7 @@
       } catch (e) {}
     }
 
+    let loadedPlayerListId = '';
     function loadYtVideo(vid, broadcast, listId, listIndex, seekTime, autoPlay) {
       const targetList = listId || '';
       const targetIdx = (typeof listIndex === 'number') ? listIndex : 0;
@@ -1083,31 +1086,46 @@
       }
       ytReady = true;
 
-      const applyLoad = function() {
+      if (ytPlayer && targetList && loadedPlayerListId !== targetList) {
+        try { ytPlayer.destroy(); } catch (e) {}
+        ytPlayer = null;
+        ytPlayerReady = false;
+      } else if (ytPlayer && !targetList && loadedPlayerListId) {
+        try { ytPlayer.destroy(); } catch (e) {}
+        ytPlayer = null;
+        ytPlayerReady = false;
+      }
+
+      if (ytPlayer) {
+        if (!ytPlayerReady) {
+          pendingYtLoad = { vid: currentVideoId, listId: currentPlaylistId, index: currentPlaylistIndex, seekTime: targetSeek, autoPlay: shouldPlay };
+          return;
+        }
         isSyncingYt = true;
         if (targetList) {
-          ytPlayer.loadPlaylist({ list: targetList, listType: 'playlist', index: targetIdx, startSeconds: targetSeek });
-          ytPlayerHasPlaylist = true;
+          if (ytPlayer.playVideoAt) ytPlayer.playVideoAt(targetIdx);
+          if (targetSeek > 0 && ytPlayer.seekTo) ytPlayer.seekTo(targetSeek, true);
+          if (shouldPlay && ytPlayer.playVideo) ytPlayer.playVideo();
         } else if (vid) {
           ytPlayer.loadVideoById({ videoId: vid, startSeconds: targetSeek });
-          ytPlayerHasPlaylist = false;
         }
         if (!shouldPlay && ytPlayer.pauseVideo) {
           setTimeout(function() { if (ytPlayer && ytPlayer.pauseVideo) ytPlayer.pauseVideo(); }, 400);
         }
         setTimeout(function() { isSyncingYt = false; }, 1000);
-      };
-
-      if (ytPlayer) {
-        if (ytPlayerReady) {
-          applyLoad();
-        } else {
-          pendingYtLoad = { vid: currentVideoId, listId: currentPlaylistId, index: currentPlaylistIndex, seekTime: targetSeek, autoPlay: shouldPlay };
-        }
       } else {
         ytPlayerReady = false;
         isSyncingYt = true;
+        loadedPlayerListId = targetList;
         const pVars = { rel: 0, modestbranding: 1, cc_load_policy: 1, cc_lang_pref: 'ja', hl: 'ja', autoplay: shouldPlay ? 1 : 0 };
+        if (targetList) {
+          pVars.listType = 'playlist';
+          pVars.list = targetList;
+          pVars.index = targetIdx;
+          ytPlayerHasPlaylist = true;
+        } else {
+          ytPlayerHasPlaylist = false;
+        }
         const playerCfg = {
           playerVars: pVars,
           events: {
@@ -1118,15 +1136,6 @@
                 const p = pendingYtLoad;
                 pendingYtLoad = null;
                 loadYtVideo(p.vid, false, p.listId, p.index, p.seekTime, p.autoPlay);
-                return;
-              }
-              if (targetList) {
-                ytPlayer.loadPlaylist({ list: targetList, listType: 'playlist', index: targetIdx, startSeconds: targetSeek });
-                ytPlayerHasPlaylist = true;
-                if (!shouldPlay && ytPlayer.pauseVideo) {
-                  setTimeout(function() { if (ytPlayer && ytPlayer.pauseVideo) ytPlayer.pauseVideo(); }, 400);
-                }
-                setTimeout(function() { isSyncingYt = false; }, 1000);
                 return;
               }
               if (targetSeek > 0 && ytPlayer.seekTo) {
@@ -1421,6 +1430,12 @@
     document.getElementById('btn-yt-load').onclick = function() {
       const parsed = parseYtTarget(document.getElementById('yt-url-input').value.trim());
       if (parsed.vid || parsed.listId) loadYtVideo(parsed.vid, true, parsed.listId, 0, 0, true);
+    };
+    document.getElementById('btn-yt-prev').onclick = function() {
+      if (ytPlayer && ytPlayerReady && ytPlayer.previousVideo) ytPlayer.previousVideo();
+    };
+    document.getElementById('btn-yt-next').onclick = function() {
+      if (ytPlayer && ytPlayerReady && ytPlayer.nextVideo) ytPlayer.nextVideo();
     };
     document.getElementById('btn-yt-memo').onclick = function() {
       currentVideoMemo = document.getElementById('yt-memo-input').value.trim();
