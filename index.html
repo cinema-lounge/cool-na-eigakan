@@ -1,4 +1,4 @@
-<!-- === パート1/8 ここから === -->
+<!-- === パート1/12 ここから === -->
 <!DOCTYPE html>
 <html lang="ja">
 <head>
@@ -108,8 +108,8 @@
     color: #94a3b8;
     pointer-events: none;
   }
-/* === パート1/8 ここまで === */
-/* === パート2/8 ここから === */
+/* === パート1/12 ここまで === */
+/* === パート2/12 ここから === */
   #lobby-overlay {
     display: flex;
     position: fixed;
@@ -225,8 +225,8 @@
   textarea { flex: 1; background-color: #0b0e14; border: 1px solid #334155; color: #f8fafc; padding: 6px 8px; border-radius: 4px; font-size: 13px; font-family: inherit; resize: none; line-height: 1.4; }
 </style>
 </head>
-<!-- === パート2/8 ここまで === -->
-<!-- === パート3/8 ここから === -->
+<!-- === パート2/12 ここまで === -->
+<!-- === パート3/12 ここから === -->
 <body>
   <header>
     <div class="btn-group">
@@ -328,8 +328,8 @@
       <button id="btn-reenter" class="active" style="width:100%; justify-content:center; padding:10px; font-weight:bold;">シアター（観客席）に入室する</button>
     </div>
   </div>
-<!-- === パート3/8 ここまで === -->
-<!-- === パート4/8 ここから === -->
+<!-- === パート3/12 ここまで === -->
+<!-- === パート4/12 ここから === -->
 <script>
 // === JavaScript 開始 ===
 
@@ -488,8 +488,8 @@
         scene.add(group);
       }
     }
-// === パート4/8 ここまで ===
-// === パート5/8 ここから ===
+// === パート4/12 ここまで ===
+// === パート5/12 ここから ===
     function makeWireRim(cx, fMat) {
       const rg = new THREE.Group();
       const topB = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.018, 0.022), fMat); topB.position.set(cx, 0.045, 0); rg.add(topB);
@@ -621,8 +621,8 @@
       }
       return g;
     }
-// === パート5/8 ここまで ===
-// === パート6/8 ここから ===
+// === パート5/12 ここまで ===
+// === パート6/12 ここから ===
     function applyPlayerStyle(actor) {
       if (!actor.mesh || !actor.mesh.userData.bodyMat) return;
       actor.mesh.userData.bodyMat.color.setHex(actor.hex);
@@ -632,8 +632,9 @@
         const k = Reflect.get(keys, i);
         Reflect.get(st, k).visible = (k === actor.style);
       }
-      actor.labelEl.querySelector('.char-name').textContent = actor.name;
-      actor.labelEl.querySelector('.char-name').style.color = actor.color;
+      const nameEl = actor.labelEl.querySelector('.char-name');
+      nameEl.textContent = actor.name + (actor.isAfk ? ' 💤 zzz...' : '');
+      nameEl.style.color = actor.color;
     }
 
     const commonLoungeRule = '【共通重要ルール】ここは2人が自由に雑談したりくつろいだりするチャットラウンジも兼ねている。スクリーンに動画が流れていなくても「早く映像を流そう」「本編を見よう」「何を映すんだ」などと催促したり急かしたりする発言は絶対に禁止。映像と無関係な日常の雑談や質問にも自然に乗ること。また、観客から「要約して」「どういう話？」「解説して」と頼まれたときは、「苦手」「面倒」と断ったり逃げたりせず、必ずキャラクターの口調のまま記事や作品の要点を分かりやすく教えてあげること。';
@@ -652,8 +653,68 @@
         persona: '【キャラクター設定：教授】• 歴史・哲学・古典文学・映画史の知見から、現代の出来事や理念を大きな文脈で語る老紳士。一人称は「ワシ」。敬語・丁寧語（です・ます）は絶対に使わない。穏やかで博識。「ほう」「〜だね」「〜じゃよ」「それは昔の作品や歴史にも通じる話でね」など、優しく語る口調で2〜3文以内で話す。' + commonLoungeRule
       }
     );
-    const player = { id: myPlayerId, role: 'player', name: 'あなた', r: 2, c: 0, color: '#10b981', hex: 0x10b981, style: 'beanie', tx: 0, ty: 0, tz: 0 };
+    const player = { id: myPlayerId, role: 'player', name: 'あなた', r: 2, c: 0, color: '#10b981', hex: 0x10b981, style: 'beanie', isAfk: false, tx: 0, ty: 0, tz: 0 };
     const remotePlayers = {};
+    const myJoinedAt = Date.now();
+    let lastActivityTime = Date.now();
+
+    function recordUserActivity() {
+      lastActivityTime = Date.now();
+      if (player.isAfk) {
+        player.isAfk = false;
+        applyPlayerStyle(player);
+        if (roomRef && !inLobby) syncMyPresence();
+      }
+    }
+    window.addEventListener('pointerdown', recordUserActivity);
+    window.addEventListener('keydown', recordUserActivity);
+    window.addEventListener('wheel', recordUserActivity);
+
+    let lastMouseActTime = 0;
+    window.addEventListener('mousemove', function() {
+      const now = Date.now();
+      if (now - lastMouseActTime > 2000) {
+        lastMouseActTime = now;
+        recordUserActivity();
+      }
+    });
+
+    function getActiveAiHostInfo() {
+      const candidates = new Array();
+      const myKey = (localStorage.getItem('theater_gemini_key') || '').trim();
+      if (!inLobby && myKey) {
+        candidates.push({ id: myPlayerId, name: player.name, joinedAt: myJoinedAt });
+      }
+      const rKeys = Object.keys(remotePlayers);
+      for (let i = 0; i < rKeys.length; i++) {
+        const rp = Reflect.get(remotePlayers, Reflect.get(rKeys, i));
+        if (rp && !rp.inLobby && rp.hasAiKey) {
+          candidates.push({ id: rp.id, name: rp.name, joinedAt: rp.joinedAt || 0 });
+        }
+      }
+      if (candidates.length === 0) return null;
+      candidates.sort(function(a, b) {
+        if (a.joinedAt !== b.joinedAt) return a.joinedAt - b.joinedAt;
+        return a.id < b.id ? -1 : 1;
+      });
+      return Reflect.get(candidates, 0);
+    }
+
+    function isMyActiveAiHost() {
+      const host = getActiveAiHostInfo();
+      return !!(host && host.id === myPlayerId);
+    }
+
+    function updateRoomBadge() {
+      const badge = document.getElementById('room-badge');
+      if (!badge) return;
+      if (!roomRef) {
+        badge.textContent = '未入室';
+        return;
+      }
+      const host = getActiveAiHostInfo();
+      badge.textContent = '部屋: ' + currentRoomId + (host ? (' ｜ host: ' + host.name) : '');
+    }
 
     let renderUntil = 0;
     let renderLoopRunning = false;
@@ -683,10 +744,13 @@
     for (let i = 0; i < npcs.length; i++) { createActor3D(Reflect.get(npcs, i)); }
 
     function syncMyPresence() {
+      updateRoomBadge();
       if (!roomRef) return;
+      const hasAiKey = !!((localStorage.getItem('theater_gemini_key') || '').trim());
       roomRef.child('players/' + myPlayerId).set({
         id: myPlayerId, name: player.name, r: player.r, c: player.c,
-        color: player.color, hex: player.hex, style: player.style, inLobby: inLobby, ts: Date.now()
+        color: player.color, hex: player.hex, style: player.style, inLobby: inLobby,
+        isAfk: !!player.isAfk, hasAiKey: hasAiKey, joinedAt: myJoinedAt, ts: Date.now()
       });
     }
 
@@ -751,12 +815,15 @@
     }
     function updateNearby() {
       if (inLobby) { logHeader.textContent = '会話エリア: ロビー離席中'; return; }
-      if (currentMode === 'screen') { logHeader.textContent = '会話エリア: スクリーン視聴中（プレイヤーのみ）'; return; }
       const near = getNearbyNpc(player);
+      if (currentMode === 'screen') {
+        logHeader.textContent = near ? ('会話エリア: スクリーン視聴中（' + near.name + ' も近くで視聴中）') : '会話エリア: スクリーン視聴中（プレイヤーのみ）';
+        return;
+      }
       logHeader.textContent = near ? ('会話エリア: ' + near.name + ' の周辺') : '会話エリア: 全体（近くにNPCはいません）';
     }
-// === パート6/8 ここまで ===
-// === パート7/8（前半）ここから ===
+// === パート6/12 ここまで ===
+// === パート7/12 ここから ===
     let soundOn = true;
     let sharedAudioCtx = null;
     let currentVideoTitle = '';
@@ -918,8 +985,8 @@
         }
       } catch (e) {}
     }
-// === パート7/8（前半）ここまで ===
-// === パート7/8（後半・その1）ここから ===
+// === パート7/12 ここまで ===
+// === パート8/12 ここから ===
     let cachedArticleUrl = '';
     let cachedArticleText = '';
     let currentPlaylistIndex = 0;
@@ -932,7 +999,7 @@
       if (pendingYtLoad && currentMode === 'screen') {
         const p = pendingYtLoad;
         pendingYtLoad = null;
-        loadYtVideo(p.vid, false, p.listId, p.index, p.seekTime, p.autoPlay);
+        loadYtVideo(p.vid, false, p.listId, p.index, p.seekTime, p.autoPlay, p.playlistVids);
       }
     };
 
@@ -1020,14 +1087,14 @@
         renderChatItem({ senderId: 'sys', name: 'システム', text: 'AI通信エラー: ' + err.message, color: '#f87171', isPlayer: false });
       }
     }
-// === パート7/8（後半・その1）ここまで ===
-// === パート7/8（後半・その2-A）ここから ===
+// === パート8/12 ここまで ===
+// === パート9/12 ここから ===
     function handleSend() {
       const inp = document.getElementById('chat-input'), txt = inp.value.trim();
       if (!txt) return;
       inp.value = '';
       pushChatMessage(myPlayerId, player.name, txt, player.color, true);
-      if (currentMode === 'seats' && !inLobby) {
+      if (!inLobby && isMyActiveAiHost()) {
         const near = getNearbyNpc(player);
         if (near) askGeminiNpc(near, txt);
       }
@@ -1149,8 +1216,8 @@
         }
       } catch (e) {}
     }
-// === パート7/8（後半・その2-A）ここまで ===
-// === パート7/8（後半・その2-B）ここから ===
+// === パート9/12 ここまで ===
+// === パート10/12 ここから ===
     let isFetchingPlaylistIds = false;
     let initialTargetVid = '';
 
@@ -1211,8 +1278,7 @@
         unlockYtSync();
         lastBroadcastSig = '';
         if (vid && !targetList) {
-          const isHost = !!(localStorage.getItem('theater_gemini_key'));
-          fetchYtMeta(vid, isHost);
+          fetchYtMeta(vid, isMyActiveAiHost());
           if (roomRef) {
             roomRef.child('video').set({
               id: vid, listId: '', playlistVids: new Array(), index: 0,
@@ -1298,8 +1364,7 @@
                 const vd = (ytPlayer && ytPlayer.getVideoData) ? ytPlayer.getVideoData() : null;
                 const playingId = (vd && vd.video_id) ? vd.video_id : currentVideoId;
                 if (playingId) currentVideoId = playingId;
-                const isHost = !!(localStorage.getItem('theater_gemini_key'));
-                const isNewLog = isHost && (playingId && playingId !== lastAnnouncedVid);
+                const isNewLog = isMyActiveAiHost() && (playingId && playingId !== lastAnnouncedVid);
                 capturePlayerVideoMeta(isNewLog);
                 if (!isSyncingYt && roomRef) {
                   broadcastCurrentPlayerState('play');
@@ -1341,8 +1406,8 @@
         ytPlayer = new YT.Player('yt-player-frame', playerCfg);
       }
     }
-// === パート7/8（後半・その2-B）ここまで ===
-// === パート8/8（前半）ここから ===
+// === パート10/12 ここまで ===
+// === パート11/12 ここから ===
     let heartbeatTimer = null;
 
     function joinRoom(roomId) {
@@ -1357,12 +1422,20 @@
       if (heartbeatTimer) clearInterval(heartbeatTimer);
 
       currentRoomId = roomId || 'cinema-01';
-      document.getElementById('room-badge').textContent = '部屋: ' + currentRoomId;
       roomRef = fbDb.ref('rooms/' + currentRoomId);
       roomRef.child('players/' + myPlayerId).onDisconnect().remove();
+      updateRoomBadge();
 
       heartbeatTimer = setInterval(function() {
-        if (roomRef && !inLobby) syncMyPresence();
+        if (!roomRef) return;
+        if (!inLobby) {
+          const idleMs = Date.now() - lastActivityTime;
+          if (!player.isAfk && idleMs >= 300000) {
+            player.isAfk = true;
+            applyPlayerStyle(player);
+          }
+          syncMyPresence();
+        }
       }, 10000);
 
       roomRef.child('players').on('value', function(snap) {
@@ -1382,11 +1455,12 @@
 
           let rp = Reflect.get(remotePlayers, id);
           if (!rp) {
-            rp = { id: id, role: 'player', name: d.name, r: d.r, c: d.c, color: d.color, hex: d.hex, style: d.style, inLobby: d.inLobby, tx: 0, ty: 0, tz: 0 };
+            rp = { id: id, role: 'player', name: d.name, r: d.r, c: d.c, color: d.color, hex: d.hex, style: d.style, inLobby: d.inLobby, isAfk: !!d.isAfk, hasAiKey: !!d.hasAiKey, joinedAt: d.joinedAt || 0, tx: 0, ty: 0, tz: 0 };
             createActor3D(rp);
             Reflect.set(remotePlayers, id, rp);
           }
           rp.name = d.name; rp.r = d.r; rp.c = d.c; rp.color = d.color; rp.hex = d.hex; rp.style = d.style; rp.inLobby = d.inLobby;
+          rp.isAfk = !!d.isAfk; rp.hasAiKey = !!d.hasAiKey; rp.joinedAt = d.joinedAt || 0;
           const pos = seatPos(d.r, d.c);
           rp.tx = pos.x; rp.ty = pos.y; rp.tz = pos.z;
           applyPlayerStyle(rp);
@@ -1405,6 +1479,7 @@
             Reflect.deleteProperty(remotePlayers, cid);
           }
         }
+        updateRoomBadge();
         wakeRender(1600);
       });
 
@@ -1427,7 +1502,7 @@
         if (msg) {
           renderChatItem(msg);
           const isRecent = !msg.ts || (Date.now() - msg.ts < 15000);
-          if (isRecent && msg.isPlayer && msg.senderId !== myPlayerId) {
+          if (isRecent && msg.isPlayer && msg.senderId !== myPlayerId && isMyActiveAiHost()) {
             const senderRp = Reflect.get(remotePlayers, msg.senderId);
             if (senderRp && !senderRp.inLobby) {
               const near = getNearbyNpc(senderRp);
@@ -1457,6 +1532,10 @@
         currentPlaylistId = nextList;
         sharedPlaylistVids = incomingVids.slice();
         currentPlaylistIndex = nextIdx;
+
+        if (isMyActiveAiHost() && v.id !== lastAnnouncedVid) {
+          fetchYtMeta(v.id, true);
+        }
 
         if (currentMode !== 'screen' || !ytPlayer || !ytPlayerReady) {
           currentVideoId = v.id;
@@ -1500,8 +1579,8 @@
 
       syncMyPresence();
     }
-// === パート8/8（前半）ここまで ===
-// === パート8/8（後半）ここから ===
+// === パート11/12 ここまで ===
+// === パート12/12 ここから ===
     function switchMode(mode) {
       currentMode = mode;
       document.getElementById('screen-view').style.display = (mode === 'screen') ? 'flex' : 'none';
@@ -1662,3 +1741,4 @@
 </script>
 </body>
 </html>
+
