@@ -462,7 +462,7 @@
       }
     }
 <!-- === パート4/8 ここまで === -->
-<!-- === パート5/8 ここから === -->
+// <!-- === パート5/8 ここから === -->
     function makeWireRim(cx, fMat) {
       const rg = new THREE.Group();
       const topB = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.018, 0.022), fMat); topB.position.set(cx, 0.045, 0); rg.add(topB);
@@ -594,8 +594,8 @@
       }
       return g;
     }
-<!-- === パート5/8 ここまで === -->
-<!-- === パート6/8 ここから === -->
+// <!-- === パート5/8 ここまで === -->
+// <!-- === パート6/8 ここから === -->
     function applyPlayerStyle(actor) {
       if (!actor.mesh || !actor.mesh.userData.bodyMat) return;
       actor.mesh.userData.bodyMat.color.setHex(actor.hex);
@@ -728,8 +728,8 @@
       const near = getNearbyNpc(player);
       logHeader.textContent = near ? ('会話エリア: ' + near.name + ' の周辺') : '会話エリア: 全体（近くにNPCはいません）';
     }
-<!-- === パート6/8 ここまで === -->
-<!-- === パート7/8（前半）ここから === -->
+// <!-- === パート6/8 ここまで === -->
+// <!-- === パート7/8（前半）ここから === -->
     let soundOn = true;
     let sharedAudioCtx = null;
     let currentVideoTitle = '';
@@ -891,8 +891,8 @@
         }
       } catch (e) {}
     }
-<!-- === パート7/8（前半）ここまで === -->
-<!-- === パート7/8（後半）ここから === -->
+// <!-- === パート7/8（前半）ここまで === -->
+// <!-- === パート7/8（後半）ここから === -->
     let cachedArticleUrl = '';
     let cachedArticleText = '';
 
@@ -1075,8 +1075,8 @@
         });
       }
     }
-<!-- === パート7/8（後半）ここまで === -->
-<!-- === パート8/8（前半）ここから === -->
+// <!-- === パート7/8（後半）ここまで === -->
+// <!-- === パート8/8（前半）ここから === -->
     let heartbeatTimer = null;
 
     function joinRoom(roomId) {
@@ -1208,8 +1208,8 @@
       syncMyPresence();
       pushChatMessage('sys', 'シアター案内', player.name + ' がシアターに入室しました', '#38bdf8', false, 'join');
     }
-<!-- === パート8/8（前半）ここまで === -->
-<!-- === パート8/8（後半）ここから === -->
+// <!-- === パート8/8（前半）ここまで === -->
+// <!-- === パート8/8（後半）ここから === -->
     function switchMode(mode) {
       currentMode = mode;
       document.getElementById('screen-view').style.display = (mode === 'screen') ? 'flex' : 'none';
