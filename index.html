@@ -353,9 +353,25 @@
   let selectedHex = 0x10b981, selectedColor = '#10b981', selectedStyle = 'beanie';
 
   function bindLobbyEarly() {
+    const savedColor = localStorage.getItem('theater_color');
+    const savedHex = localStorage.getItem('theater_hex');
+    const savedStyle = localStorage.getItem('theater_style');
+    if (savedColor && savedHex) {
+      selectedColor = savedColor;
+      selectedHex = Number(savedHex);
+    }
+    if (savedStyle) {
+      selectedStyle = savedStyle;
+    }
+
     const cBtns = document.getElementById('opt-colors').querySelectorAll('.opt-btn');
     for (let i = 0; i < cBtns.length; i++) {
       const btn = cBtns.item(i);
+      if (btn.getAttribute('data-css') === selectedColor) {
+        btn.classList.add('selected');
+      } else {
+        btn.classList.remove('selected');
+      }
       btn.onclick = function() {
         for (let j = 0; j < cBtns.length; j++) { cBtns.item(j).classList.remove('selected'); }
         btn.classList.add('selected');
@@ -366,6 +382,11 @@
     const sBtns = document.getElementById('opt-styles').querySelectorAll('.opt-btn');
     for (let i = 0; i < sBtns.length; i++) {
       const btn = sBtns.item(i);
+      if (btn.getAttribute('data-val') === selectedStyle) {
+        btn.classList.add('selected');
+      } else {
+        btn.classList.remove('selected');
+      }
       btn.onclick = function() {
         for (let j = 0; j < sBtns.length; j++) { sBtns.item(j).classList.remove('selected'); }
         btn.classList.add('selected');
@@ -413,6 +434,10 @@
 
     const savedKey = localStorage.getItem('theater_gemini_key') || '';
     document.getElementById('lobby-apikey').value = savedKey;
+    const savedRoom = localStorage.getItem('theater_room') || '';
+    if (savedRoom) document.getElementById('lobby-room').value = savedRoom;
+    const savedName = localStorage.getItem('theater_name') || '';
+    if (savedName) document.getElementById('lobby-name').value = savedName;
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x070a10);
@@ -1045,7 +1070,7 @@
     }
 
     function broadcastCurrentPlayerState(forceState) {
-      if (!roomRef || !ytPlayer || !ytPlayerReady) return;
+      if (!roomRef || !ytPlayer || !ytPlayerReady || isSyncingYt) return;
       const vd = ytPlayer.getVideoData ? ytPlayer.getVideoData() : null;
       const playingId = (vd && vd.video_id) ? vd.video_id : currentVideoId;
       if (playingId) currentVideoId = playingId;
@@ -1086,7 +1111,6 @@
     }
 
     let loadedPlayerListId = '';
-    let lastBroadcastedVid = '';
     function loadYtVideo(vid, broadcast, listId, listIndex, seekTime, autoPlay) {
       const targetList = listId || '';
       const targetIdx = (typeof listIndex === 'number') ? listIndex : 0;
@@ -1098,7 +1122,6 @@
       currentPlaylistIndex = targetIdx;
 
       if (broadcast) {
-        lastBroadcastedVid = currentVideoId;
         if (vid && !targetList) fetchYtMeta(vid, true);
         if (roomRef) {
           roomRef.child('video').set({
@@ -1119,12 +1142,6 @@
       }
       ytReady = true;
 
-      if (ytPlayer && loadedPlayerListId !== targetList) {
-        try { ytPlayer.destroy(); } catch (e) {}
-        ytPlayer = null;
-        ytPlayerReady = false;
-      }
-
       if (ytPlayer) {
         if (!ytPlayerReady) {
           pendingYtLoad = { vid: currentVideoId, listId: currentPlaylistId, index: currentPlaylistIndex, seekTime: targetSeek, autoPlay: shouldPlay };
@@ -1132,16 +1149,22 @@
         }
         isSyncingYt = true;
         if (targetList) {
-          if (ytPlayer.playVideoAt) ytPlayer.playVideoAt(targetIdx);
-          if (targetSeek > 0 && ytPlayer.seekTo) ytPlayer.seekTo(targetSeek, true);
-          if (shouldPlay && ytPlayer.playVideo) ytPlayer.playVideo();
+          if (loadedPlayerListId !== targetList && ytPlayer.loadPlaylist) {
+            loadedPlayerListId = targetList;
+            ytPlayer.loadPlaylist({ list: targetList, listType: 'playlist', index: targetIdx, startSeconds: targetSeek });
+          } else {
+            if (ytPlayer.playVideoAt) ytPlayer.playVideoAt(targetIdx);
+            if (targetSeek > 0 && ytPlayer.seekTo) ytPlayer.seekTo(targetSeek, true);
+            if (shouldPlay && ytPlayer.playVideo) ytPlayer.playVideo();
+          }
         } else if (vid) {
+          loadedPlayerListId = '';
           ytPlayer.loadVideoById({ videoId: vid, startSeconds: targetSeek });
         }
         if (!shouldPlay && ytPlayer.pauseVideo) {
           setTimeout(function() { if (ytPlayer && ytPlayer.pauseVideo) ytPlayer.pauseVideo(); }, 400);
         }
-        setTimeout(function() { isSyncingYt = false; }, 600);
+        setTimeout(function() { isSyncingYt = false; }, 1200);
       } else {
         ytPlayerReady = false;
         isSyncingYt = true;
@@ -1175,18 +1198,16 @@
               } else if (!shouldPlay && ytPlayer.pauseVideo) {
                 ytPlayer.pauseVideo();
               }
-              setTimeout(function() { isSyncingYt = false; }, 600);
+              setTimeout(function() { isSyncingYt = false; }, 1200);
             },
             onStateChange: function(e) {
               if (e.data === 1) {
                 const vd = (ytPlayer && ytPlayer.getVideoData) ? ytPlayer.getVideoData() : null;
                 const playingId = (vd && vd.video_id) ? vd.video_id : currentVideoId;
-                const trackChanged = !!(playingId && playingId !== lastBroadcastedVid);
                 if (playingId) currentVideoId = playingId;
                 const isNewLog = (playingId && playingId !== lastAnnouncedVid);
-                capturePlayerVideoMeta(!isSyncingYt || isNewLog);
-                if (roomRef && (!isSyncingYt || trackChanged)) {
-                  lastBroadcastedVid = playingId;
+                capturePlayerVideoMeta(isNewLog);
+                if (!isSyncingYt && roomRef) {
                   broadcastCurrentPlayerState('play');
                 }
               } else if (e.data === 2) {
@@ -1315,13 +1336,12 @@
         const syncedPos = calcSyncedTime(v);
         const wantPlay = (v.state === 'play');
         currentPlaylistIndex = nextIdx;
-        if (v.id) lastBroadcastedVid = v.id;
 
         if (currentMode !== 'screen' || !ytPlayer || !ytPlayerReady) {
           currentVideoId = v.id || currentVideoId;
           currentPlaylistId = nextList;
           pendingYtLoad = { vid: currentVideoId, listId: nextList, index: nextIdx, seekTime: syncedPos, autoPlay: wantPlay };
-          setTimeout(function() { isSyncingYt = false; }, 600);
+          setTimeout(function() { isSyncingYt = false; }, 1200);
           return;
         }
 
@@ -1330,8 +1350,6 @@
           return;
         } else if (nextList) {
           currentPlaylistId = nextList;
-          const vd = ytPlayer.getVideoData ? ytPlayer.getVideoData() : null;
-          const localVid = (vd && vd.video_id) ? vd.video_id : '';
           let targetPlayIdx = nextIdx;
           if (v.id && ytPlayer.getPlaylist) {
             const arr = ytPlayer.getPlaylist();
@@ -1339,20 +1357,11 @@
               targetPlayIdx = arr.indexOf(v.id);
             }
           }
+          const vd = ytPlayer.getVideoData ? ytPlayer.getVideoData() : null;
+          const localVid = (vd && vd.video_id) ? vd.video_id : '';
           const localIdx = ytPlayer.getPlaylistIndex ? ytPlayer.getPlaylistIndex() : -1;
           if ((v.id && localVid && v.id !== localVid) || (localIdx >= 0 && localIdx !== targetPlayIdx)) {
             if (ytPlayer.playVideoAt) ytPlayer.playVideoAt(targetPlayIdx);
-            if (v.id) {
-              setTimeout(function() {
-                if (!ytPlayer || !ytPlayer.getVideoData) return;
-                const afterVd = ytPlayer.getVideoData();
-                if (afterVd && afterVd.video_id && afterVd.video_id !== v.id && ytPlayer.loadVideoById) {
-                  isSyncingYt = true;
-                  ytPlayer.loadVideoById({ videoId: v.id, startSeconds: syncedPos });
-                  setTimeout(function() { isSyncingYt = false; }, 600);
-                }
-              }, 700);
-            }
           }
         } else if (!nextList && v.id && v.id !== currentVideoId) {
           loadYtVideo(v.id, false, '', 0, syncedPos, wantPlay);
@@ -1364,7 +1373,7 @@
           if (wantPlay) ytPlayer.playVideo();
           if (v.state === 'pause') ytPlayer.pauseVideo();
         }
-        setTimeout(function() { isSyncingYt = false; }, 600);
+        setTimeout(function() { isSyncingYt = false; }, 1200);
       });
 
       roomRef.child('videoMeta').on('value', function(snap) {
@@ -1410,12 +1419,12 @@
                 isSyncingYt = true;
                 ytPlayer.seekTo(syncedPos, true);
                 if (wantPlay) ytPlayer.playVideo(); else ytPlayer.pauseVideo();
-                setTimeout(function() { isSyncingYt = false; }, 600);
+                setTimeout(function() { isSyncingYt = false; }, 1200);
               } else if (ytPlayer && ytPlayerReady && !nextList && v.id && v.id === currentVideoId) {
                 isSyncingYt = true;
                 ytPlayer.seekTo(syncedPos, true);
                 if (wantPlay) ytPlayer.playVideo(); else ytPlayer.pauseVideo();
-                setTimeout(function() { isSyncingYt = false; }, 600);
+                setTimeout(function() { isSyncingYt = false; }, 1200);
               } else {
                 loadYtVideo(v.id || currentVideoId, false, nextList, nextIdx, syncedPos, wantPlay);
               }
@@ -1452,6 +1461,11 @@
       player.hex = selectedHex;
       player.color = selectedColor;
       player.style = selectedStyle;
+      localStorage.setItem('theater_room', rm);
+      localStorage.setItem('theater_name', player.name);
+      localStorage.setItem('theater_hex', String(selectedHex));
+      localStorage.setItem('theater_color', selectedColor);
+      localStorage.setItem('theater_style', selectedStyle);
       if (ak) {
         localStorage.setItem('theater_gemini_key', ak);
       } else {
