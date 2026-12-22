@@ -892,7 +892,7 @@
       } catch (e) {}
     }
 // === パート7/8（前半）ここまで ===
-// === パート7/8（後半）ここから ===
+// === パート7/8（後半・その1）ここから ===
     let cachedArticleUrl = '';
     let cachedArticleText = '';
     let currentPlaylistIndex = 0;
@@ -993,6 +993,8 @@
         renderChatItem({ senderId: 'sys', name: 'システム', text: 'AI通信エラー: ' + err.message, color: '#f87171', isPlayer: false });
       }
     }
+// === パート7/8（後半・その1）ここまで ===
+// === パート7/8（後半・その2）ここから ===
     function handleSend() {
       const inp = document.getElementById('chat-input'), txt = inp.value.trim();
       if (!txt) return;
@@ -1032,6 +1034,22 @@
         t += elapsed;
       }
       return t;
+    }
+
+    let savedYtVolume = 100;
+    function setTheaterLeakVolume(isLeak) {
+      if (!ytPlayer || !ytPlayerReady || !ytPlayer.setVolume) return;
+      try {
+        if (isLeak) {
+          if (ytPlayer.getVolume) {
+            const cur = ytPlayer.getVolume();
+            if (cur > 15) savedYtVolume = cur;
+          }
+          ytPlayer.setVolume(12);
+        } else {
+          ytPlayer.setVolume(savedYtVolume || 100);
+        }
+      } catch (e) {}
     }
 
     function loadYtVideo(vid, broadcast, listId, listIndex, seekTime, autoPlay) {
@@ -1103,6 +1121,7 @@
           events: {
             onReady: function() {
               ytPlayerReady = true;
+              setTheaterLeakVolume(inLobby);
               if (pendingYtLoad) {
                 const p = pendingYtLoad;
                 pendingYtLoad = null;
@@ -1146,7 +1165,7 @@
         ytPlayer = new YT.Player('yt-player-frame', playerCfg);
       }
     }
-// === パート7/8（後半）ここまで ===
+// === パート7/8（後半・その2）ここまで ===
 // === パート8/8（前半）ここから ===
     let heartbeatTimer = null;
 
@@ -1357,6 +1376,7 @@
       const wasInRoom = !inLobby && !!roomRef;
       inLobby = true; player.mesh.visible = false; player.labelEl.style.display = 'none';
       document.getElementById('lobby-overlay').style.display = 'flex';
+      setTheaterLeakVolume(true);
       updateNearby(); syncMyPresence();
       if (wasInRoom) {
         pushChatMessage('sys', 'シアター案内', player.name + ' がロビーへ退席しました', '#94a3b8', false, 'none');
@@ -1379,6 +1399,7 @@
       document.getElementById('btn-clear-chat').style.display = hasHostKey ? 'inline-flex' : 'none';
       inLobby = false; applyPlayerStyle(player); player.mesh.visible = true; player.labelEl.style.display = 'flex';
       document.getElementById('lobby-overlay').style.display = 'none';
+      setTheaterLeakVolume(false);
       switchMode('seats');
       wakeRender(1600);
       if (rm !== currentRoomId || !roomRef) {
