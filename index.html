@@ -108,8 +108,8 @@
     color: #94a3b8;
     pointer-events: none;
   }
-/* === パート1/8 ここまで === */
-/* === パート2/8 ここから === */
+<!-- === パート1/8 ここまで === -->
+<!-- === パート2/8 ここから === -->
   #lobby-overlay {
     display: flex;
     position: fixed;
@@ -462,7 +462,7 @@
       }
     }
 <!-- === パート4/8 ここまで === -->
-// === パート5/8 ここから ===
+<!-- === パート5/8 ここから === -->
     function makeWireRim(cx, fMat) {
       const rg = new THREE.Group();
       const topB = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.018, 0.022), fMat); topB.position.set(cx, 0.045, 0); rg.add(topB);
@@ -594,7 +594,7 @@
       }
       return g;
     }
-// === パート5/8 ここまで ===
+<!-- === パート5/8 ここまで === -->
 <!-- === パート6/8 ここから === -->
     function applyPlayerStyle(actor) {
       if (!actor.mesh || !actor.mesh.userData.bodyMat) return;
@@ -735,26 +735,60 @@
     let currentVideoTitle = '';
     let currentVideoAuthor = '';
     let currentVideoMemo = '';
+    let currentPlaylistId = '';
+    let lastAnnouncedVid = '';
     const recentChatHistory = new Array();
+
+    function ensureAudioCtx() {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return null;
+      if (!sharedAudioCtx) sharedAudioCtx = new AudioCtx();
+      if (sharedAudioCtx.state === 'suspended') sharedAudioCtx.resume();
+      return sharedAudioCtx;
+    }
 
     function playPopSound() {
       if (!soundOn) return;
       try {
-        const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        if (!AudioCtx) return;
-        if (!sharedAudioCtx) sharedAudioCtx = new AudioCtx();
-        if (sharedAudioCtx.state === 'suspended') sharedAudioCtx.resume();
-        const osc = sharedAudioCtx.createOscillator();
-        const gain = sharedAudioCtx.createGain();
+        const ctx = ensureAudioCtx();
+        if (!ctx) return;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
         osc.type = 'sine';
-        osc.frequency.setValueAtTime(520, sharedAudioCtx.currentTime);
-        osc.frequency.exponentialRampToValueAtTime(880, sharedAudioCtx.currentTime + 0.065);
-        gain.gain.setValueAtTime(0.06, sharedAudioCtx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.001, sharedAudioCtx.currentTime + 0.08);
+        osc.frequency.setValueAtTime(520, ctx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.065);
+        gain.gain.setValueAtTime(0.06, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.08);
         osc.connect(gain);
-        gain.connect(sharedAudioCtx.destination);
+        gain.connect(ctx.destination);
         osc.start();
-        osc.stop(sharedAudioCtx.currentTime + 0.085);
+        osc.stop(ctx.currentTime + 0.085);
+      } catch (e) {}
+    }
+
+    function playJoinSound() {
+      if (!soundOn) return;
+      try {
+        const ctx = ensureAudioCtx();
+        if (!ctx) return;
+        const now = ctx.currentTime;
+        const osc1 = ctx.createOscillator();
+        const gain1 = ctx.createGain();
+        osc1.type = 'sine';
+        osc1.frequency.setValueAtTime(587.33, now);
+        gain1.gain.setValueAtTime(0.035, now);
+        gain1.gain.exponentialRampToValueAtTime(0.0008, now + 0.18);
+        osc1.connect(gain1); gain1.connect(ctx.destination);
+        osc1.start(now); osc1.stop(now + 0.19);
+
+        const osc2 = ctx.createOscillator();
+        const gain2 = ctx.createGain();
+        osc2.type = 'sine';
+        osc2.frequency.setValueAtTime(880, now + 0.09);
+        gain2.gain.setValueAtTime(0.035, now + 0.09);
+        gain2.gain.exponentialRampToValueAtTime(0.0008, now + 0.32);
+        osc2.connect(gain2); gain2.connect(ctx.destination);
+        osc2.start(now + 0.09); osc2.stop(now + 0.33);
       } catch (e) {}
     }
 
@@ -768,7 +802,13 @@
 
     function renderChatItem(data) {
       const isRecent = !data.ts || (Date.now() - data.ts < 15000);
-      if (isRecent) playPopSound();
+      if (isRecent) {
+        if (data.soundType === 'join') {
+          playJoinSound();
+        } else if (data.soundType !== 'none') {
+          playPopSound();
+        }
+      }
 
       if (data.senderId !== 'sys') {
         recentChatHistory.push(data.name + ': ' + data.text);
@@ -800,8 +840,9 @@
       }
     }
 
-    function pushChatMessage(senderId, name, text, color, isPlayer) {
+    function pushChatMessage(senderId, name, text, color, isPlayer, soundType) {
       const item = { senderId: senderId, name: name, text: text, color: color, isPlayer: isPlayer, ts: Date.now() };
+      if (soundType) item.soundType = soundType;
       if (roomRef) {
         roomRef.child('messages').push(item);
       } else {
@@ -823,18 +864,30 @@
       badge.textContent = txt;
     }
 
-    async function fetchYtMeta(vid) {
+    function syncVideoInfoAndLog(vid, title, author, shouldBroadcastLog) {
+      if (!title) return;
+      const changed = (vid && vid !== lastAnnouncedVid) || (!vid && title !== currentVideoTitle);
+      currentVideoTitle = title;
+      currentVideoAuthor = author || '';
+      updateTitleBadge();
+      if (shouldBroadcastLog && changed) {
+        if (vid) lastAnnouncedVid = vid;
+        if (roomRef) {
+          roomRef.child('videoMeta').set({ title: currentVideoTitle, author: currentVideoAuthor, memo: currentVideoMemo, announcedVid: lastAnnouncedVid });
+        }
+        const label = '♪ 再生開始: 「' + currentVideoTitle + '」' + (currentVideoAuthor ? ' / ' + currentVideoAuthor : '');
+        pushChatMessage('sys', '上映案内', label, '#38bdf8', false, 'none');
+      }
+    }
+
+    async function fetchYtMeta(vid, shouldBroadcastLog) {
+      if (!vid) return;
       const oembedHost = 'https:' + '//noembed.' + 'com/embed?url=https%3A%2F%2Fwww.youtube.' + 'com%2Fwatch%3Fv%3D';
       try {
         const res = await fetch(oembedHost + encodeURIComponent(vid));
         const data = await res.json();
         if (data && data.title) {
-          currentVideoTitle = data.title;
-          currentVideoAuthor = data.author_name || '';
-          updateTitleBadge();
-          if (roomRef) {
-            roomRef.child('videoMeta').set({ title: currentVideoTitle, author: currentVideoAuthor, memo: currentVideoMemo });
-          }
+          syncVideoInfoAndLog(vid, data.title, data.author_name || '', shouldBroadcastLog);
         }
       } catch (e) {}
     }
@@ -934,38 +987,88 @@
       inp.value = '';
       pushChatMessage(myPlayerId, player.name, txt, player.color, true);
       if (currentMode === 'seats' && !inLobby) {
-        const near = getNearbyNpc();
+        const near = getNearbyNpc(player);
         if (near) askGeminiNpc(near, txt);
       }
     }
 
-    function extractYtId(url) {
-      const m = url.match(/(?:v=|youtu\.be\/|embed\/|shorts\/)([a-zA-Z0-9_-]{11})/);
-      return m ? Reflect.get(m, 1) : (url.length === 11 ? url : '');
+    function parseYtTarget(url) {
+      const vm = url.match(/(?:v=|youtu\.be\/|embed\/|shorts\/)([a-zA-Z0-9_-]{11})/);
+      const lm = url.match(/[?&]list=([a-zA-Z0-9_-]+)/);
+      const vid = vm ? Reflect.get(vm, 1) : (url.length === 11 ? url : '');
+      const listId = lm ? Reflect.get(lm, 1) : '';
+      return { vid: vid, listId: listId };
     }
 
-    function loadYtVideo(vid, broadcast) {
-      if (!vid) return;
-      currentVideoId = vid;
+    function capturePlayerVideoMeta(shouldBroadcastLog) {
+      if (!ytPlayer || !ytPlayer.getVideoData) return;
+      const vd = ytPlayer.getVideoData();
+      if (!vd || !vd.video_id) return;
+      currentVideoId = vd.video_id;
+      if (vd.title) {
+        syncVideoInfoAndLog(vd.video_id, vd.title, vd.author || '', shouldBroadcastLog);
+      } else {
+        fetchYtMeta(vd.video_id, shouldBroadcastLog);
+      }
+    }
+
+    function loadYtVideo(vid, broadcast, listId, listIndex) {
+      const targetList = listId || '';
+      const targetIdx = (typeof listIndex === 'number') ? listIndex : 0;
+      if (!vid && !targetList) return;
+      currentVideoId = vid || '';
+      currentPlaylistId = targetList;
+
       if (broadcast) {
-        fetchYtMeta(vid);
+        if (vid) fetchYtMeta(vid, true);
         if (roomRef) {
-          roomRef.child('video').set({ id: vid, state: 'play', time: 0, updatedBy: myPlayerId, ts: Date.now() });
+          roomRef.child('video').set({
+            id: currentVideoId, listId: currentPlaylistId, index: targetIdx,
+            state: 'play', time: 0, updatedBy: myPlayerId, ts: Date.now()
+          });
         }
       }
       if (!ytReady) return;
+
+      const applyLoad = function() {
+        if (targetList) {
+          ytPlayer.loadPlaylist({ list: targetList, listType: 'playlist', index: targetIdx });
+        } else if (vid) {
+          ytPlayer.loadVideoById(vid);
+        }
+      };
+
       if (ytPlayer) {
-        ytPlayer.loadVideoById(vid);
+        applyLoad();
       } else {
+        const pVars = { rel: 0, modestbranding: 1, cc_load_policy: 1, cc_lang_pref: 'ja', hl: 'ja' };
+        if (targetList) {
+          pVars.listType = 'playlist';
+          pVars.list = targetList;
+          pVars.index = targetIdx;
+        }
         ytPlayer = new YT.Player('yt-player-frame', {
-          videoId: vid,
-          playerVars: { rel: 0, modestbranding: 1, cc_load_policy: 1, cc_lang_pref: 'ja', hl: 'ja' },
+          videoId: targetList ? undefined : vid,
+          playerVars: pVars,
           events: {
+            onReady: function() {
+              if (targetList) applyLoad();
+            },
             onStateChange: function(e) {
+              if (e.data === 1) {
+                const vd = (ytPlayer && ytPlayer.getVideoData) ? ytPlayer.getVideoData() : null;
+                const playingId = (vd && vd.video_id) ? vd.video_id : currentVideoId;
+                const isNewTrack = (playingId && playingId !== lastAnnouncedVid);
+                capturePlayerVideoMeta(!isSyncingYt || isNewTrack);
+              }
               if (isSyncingYt || !roomRef) return;
               const st = (e.data === 1) ? 'play' : (e.data === 2 ? 'pause' : '');
               if (st) {
-                roomRef.child('video').set({ id: currentVideoId, state: st, time: ytPlayer.getCurrentTime(), updatedBy: myPlayerId, ts: Date.now() });
+                const idx = (ytPlayer && ytPlayer.getPlaylistIndex) ? ytPlayer.getPlaylistIndex() : 0;
+                roomRef.child('video').set({
+                  id: currentVideoId, listId: currentPlaylistId, index: idx,
+                  state: st, time: ytPlayer.getCurrentTime(), updatedBy: myPlayerId, ts: Date.now()
+                });
               }
             }
           }
@@ -1031,6 +1134,7 @@
           const pd = Reflect.get(val, cid);
           if (!pd || !pd.ts || (now - pd.ts > 35000)) {
             const rem = Reflect.get(remotePlayers, cid);
+            renderChatItem({ senderId: 'sys', name: 'シアター案内', text: rem.name + ' が退室しました', color: '#94a3b8', isPlayer: false, soundType: 'none' });
             scene.remove(rem.mesh); rem.labelEl.remove();
             Reflect.deleteProperty(remotePlayers, cid);
           }
@@ -1064,9 +1168,17 @@
 
       roomRef.child('video').on('value', function(snap) {
         const v = snap.val();
-        if (!v || !v.id || v.updatedBy === myPlayerId) return;
+        if (!v || (!v.id && !v.listId) || v.updatedBy === myPlayerId) return;
         isSyncingYt = true;
-        if (v.id !== currentVideoId) loadYtVideo(v.id, false);
+        const nextList = v.listId || '';
+        const nextIdx = (typeof v.index === 'number') ? v.index : 0;
+        if (nextList && nextList !== currentPlaylistId) {
+          loadYtVideo(v.id || '', false, nextList, nextIdx);
+        } else if (nextList && ytPlayer && ytPlayer.getPlaylistIndex && ytPlayer.getPlaylistIndex() !== nextIdx) {
+          ytPlayer.playVideoAt(nextIdx);
+        } else if (!nextList && v.id && v.id !== currentVideoId) {
+          loadYtVideo(v.id, false, '', 0);
+        }
         if (ytPlayer && ytPlayer.seekTo) {
           ytPlayer.seekTo(v.time || 0, true);
           if (v.state === 'play') ytPlayer.playVideo();
@@ -1081,6 +1193,7 @@
         currentVideoTitle = meta.title || '';
         currentVideoAuthor = meta.author || '';
         currentVideoMemo = meta.memo || '';
+        if (meta.announcedVid) lastAnnouncedVid = meta.announcedVid;
         document.getElementById('yt-memo-input').value = currentVideoMemo;
         updateTitleBadge();
       });
@@ -1093,6 +1206,7 @@
       });
 
       syncMyPresence();
+      pushChatMessage('sys', 'シアター案内', player.name + ' がシアターに入室しました', '#38bdf8', false, 'join');
     }
 <!-- === パート8/8（前半）ここまで === -->
 <!-- === パート8/8（後半）ここから === -->
@@ -1106,9 +1220,13 @@
     }
 
     document.getElementById('btn-lobby-exit').onclick = function() {
+      const wasInRoom = !inLobby && !!roomRef;
       inLobby = true; player.mesh.visible = false; player.labelEl.style.display = 'none';
       document.getElementById('lobby-overlay').style.display = 'flex';
       updateNearby(); syncMyPresence();
+      if (wasInRoom) {
+        pushChatMessage('sys', 'シアター案内', player.name + ' がロビーへ退席しました', '#94a3b8', false, 'none');
+      }
     };
     document.getElementById('btn-reenter').onclick = function() {
       const nm = document.getElementById('lobby-name').value.trim();
@@ -1129,7 +1247,12 @@
       document.getElementById('lobby-overlay').style.display = 'none';
       switchMode('seats');
       wakeRender(1600);
-      if (rm !== currentRoomId || !roomRef) { joinRoom(rm); } else { syncMyPresence(); }
+      if (rm !== currentRoomId || !roomRef) {
+        joinRoom(rm);
+      } else {
+        syncMyPresence();
+        pushChatMessage('sys', 'シアター案内', player.name + ' が座席に戻りました', '#38bdf8', false, 'join');
+      }
     };
 
     document.getElementById('btn-clear-chat').onclick = function() {
@@ -1140,14 +1263,14 @@
     };
 
     document.getElementById('btn-yt-load').onclick = function() {
-      const vid = extractYtId(document.getElementById('yt-url-input').value.trim());
-      if (vid) loadYtVideo(vid, true);
+      const parsed = parseYtTarget(document.getElementById('yt-url-input').value.trim());
+      if (parsed.vid || parsed.listId) loadYtVideo(parsed.vid, true, parsed.listId, 0);
     };
     document.getElementById('btn-yt-memo').onclick = function() {
       currentVideoMemo = document.getElementById('yt-memo-input').value.trim();
       updateTitleBadge();
       if (roomRef) {
-        roomRef.child('videoMeta').set({ title: currentVideoTitle, author: currentVideoAuthor, memo: currentVideoMemo });
+        roomRef.child('videoMeta').set({ title: currentVideoTitle, author: currentVideoAuthor, memo: currentVideoMemo, announcedVid: lastAnnouncedVid });
       }
       renderChatItem({ senderId: 'sys', name: 'システム', text: '作品メモをAIと相棒に共有しました。', color: '#38bdf8', isPlayer: false });
     };
@@ -1156,7 +1279,7 @@
       currentVideoMemo = '';
       updateTitleBadge();
       if (roomRef) {
-        roomRef.child('videoMeta').set({ title: currentVideoTitle, author: currentVideoAuthor, memo: '' });
+        roomRef.child('videoMeta').set({ title: currentVideoTitle, author: currentVideoAuthor, memo: '', announcedVid: lastAnnouncedVid });
       }
       renderChatItem({ senderId: 'sys', name: 'システム', text: '作品メモを消去しました。', color: '#94a3b8', isPlayer: false });
     };
@@ -1214,4 +1337,3 @@
 </script>
 </body>
 </html>
-
