@@ -1063,7 +1063,7 @@
       currentPlaylistIndex = targetIdx;
 
       if (broadcast) {
-        if (vid) fetchYtMeta(vid, true);
+        if (vid && !targetList) fetchYtMeta(vid, true);
         if (roomRef) {
           roomRef.child('video').set({
             id: currentVideoId, listId: currentPlaylistId, index: targetIdx,
@@ -1108,14 +1108,6 @@
         ytPlayerReady = false;
         isSyncingYt = true;
         const pVars = { rel: 0, modestbranding: 1, cc_load_policy: 1, cc_lang_pref: 'ja', hl: 'ja', autoplay: shouldPlay ? 1 : 0 };
-        if (targetList) {
-          pVars.listType = 'playlist';
-          pVars.list = targetList;
-          pVars.index = targetIdx;
-          ytPlayerHasPlaylist = true;
-        } else {
-          ytPlayerHasPlaylist = false;
-        }
         const playerCfg = {
           playerVars: pVars,
           events: {
@@ -1126,6 +1118,15 @@
                 const p = pendingYtLoad;
                 pendingYtLoad = null;
                 loadYtVideo(p.vid, false, p.listId, p.index, p.seekTime, p.autoPlay);
+                return;
+              }
+              if (targetList) {
+                ytPlayer.loadPlaylist({ list: targetList, listType: 'playlist', index: targetIdx, startSeconds: targetSeek });
+                ytPlayerHasPlaylist = true;
+                if (!shouldPlay && ytPlayer.pauseVideo) {
+                  setTimeout(function() { if (ytPlayer && ytPlayer.pauseVideo) ytPlayer.pauseVideo(); }, 400);
+                }
+                setTimeout(function() { isSyncingYt = false; }, 1000);
                 return;
               }
               if (targetSeek > 0 && ytPlayer.seekTo) {
