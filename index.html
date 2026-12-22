@@ -895,6 +895,16 @@
 // === パート7/8（後半）ここから ===
     let cachedArticleUrl = '';
     let cachedArticleText = '';
+    let pendingYtLoad = null;
+
+    window.onYouTubeIframeAPIReady = function() {
+      ytReady = true;
+      if (pendingYtLoad) {
+        const p = pendingYtLoad;
+        pendingYtLoad = null;
+        loadYtVideo(p.vid, false, p.listId, p.index);
+      }
+    };
 
     async function fetchWebPageText(targetUrl) {
       if (!targetUrl || targetUrl.indexOf('youtu') !== -1) return '';
@@ -1028,7 +1038,11 @@
           });
         }
       }
-      if (!ytReady) return;
+      if (!ytReady && !(window.YT && window.YT.Player)) {
+        pendingYtLoad = { vid: currentVideoId, listId: currentPlaylistId, index: targetIdx };
+        return;
+      }
+      ytReady = true;
 
       const applyLoad = function() {
         if (targetList) {
@@ -1038,7 +1052,7 @@
         }
       };
 
-      if (ytPlayer) {
+      if (ytPlayer && ytPlayer.loadVideoById) {
         applyLoad();
       } else {
         const pVars = { rel: 0, modestbranding: 1, cc_load_policy: 1, cc_lang_pref: 'ja', hl: 'ja' };
@@ -1058,6 +1072,7 @@
               if (e.data === 1) {
                 const vd = (ytPlayer && ytPlayer.getVideoData) ? ytPlayer.getVideoData() : null;
                 const playingId = (vd && vd.video_id) ? vd.video_id : currentVideoId;
+                if (playingId) currentVideoId = playingId;
                 const isNewTrack = (playingId && playingId !== lastAnnouncedVid);
                 capturePlayerVideoMeta(!isSyncingYt || isNewTrack);
               }
@@ -1226,7 +1241,13 @@
       document.getElementById('screen-view').style.display = (mode === 'screen') ? 'flex' : 'none';
       document.getElementById('btn-mode-seats').classList.toggle('active', mode === 'seats');
       document.getElementById('btn-mode-screen').classList.toggle('active', mode === 'screen');
-      if (mode === 'seats') wakeRender(800);
+      if (mode === 'seats') {
+        wakeRender(800);
+      } else if (mode === 'screen') {
+        if (!ytPlayer && (currentVideoId || currentPlaylistId)) {
+          loadYtVideo(currentVideoId, false, currentPlaylistId, 0);
+        }
+      }
       updateNearby();
     }
 
