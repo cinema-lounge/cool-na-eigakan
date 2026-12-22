@@ -1060,34 +1060,16 @@
       }
     }
 
-    function getPlaylistArray() {
-      if (!ytPlayer || !ytPlayer.getPlaylist) return null;
-      const arr = ytPlayer.getPlaylist();
-      return (Array.isArray(arr) && arr.length > 0) ? arr : null;
-    }
-
-    function getAccuratePlaylistIndex(playingVid) {
-      if (!ytPlayer) return 0;
-      const listArr = getPlaylistArray();
-      if (listArr && playingVid) {
-        const found = listArr.indexOf(playingVid);
-        if (found >= 0) return found;
-      }
-      if (ytPlayer.getPlaylistIndex) {
-        const idx = ytPlayer.getPlaylistIndex();
-        if (typeof idx === 'number' && idx >= 0) return idx;
-      }
-      return currentPlaylistIndex || 0;
-    }
-
+    let sharedPlaylistVids = new Array();
     let syncUnlockTimer = null;
+
     function lockYtSync(ms) {
       isSyncingYt = true;
       if (syncUnlockTimer) clearTimeout(syncUnlockTimer);
       syncUnlockTimer = setTimeout(function() {
         isSyncingYt = false;
         syncUnlockTimer = null;
-      }, ms || 1500);
+      }, ms || 1400);
     }
 
     function unlockYtSync() {
@@ -1104,7 +1086,11 @@
       const vd = ytPlayer.getVideoData ? ytPlayer.getVideoData() : null;
       const playingId = overrideVid || ((vd && vd.video_id) ? vd.video_id : currentVideoId);
       if (playingId) currentVideoId = playingId;
-      const idx = (typeof overrideIndex === 'number') ? overrideIndex : getAccuratePlaylistIndex(playingId);
+      let idx = (typeof overrideIndex === 'number') ? overrideIndex : currentPlaylistIndex;
+      if (sharedPlaylistVids.length > 0 && playingId) {
+        const f = sharedPlaylistVids.indexOf(playingId);
+        if (f >= 0) idx = f;
+      }
       currentPlaylistIndex = idx;
       const pState = forceState || ((ytPlayer.getPlayerState && ytPlayer.getPlayerState() === 2) ? 'pause' : 'play');
       const curTime = (typeof overrideIndex === 'number') ? 0 : (ytPlayer.getCurrentTime ? ytPlayer.getCurrentTime() : 0);
@@ -1112,41 +1098,30 @@
       if (sig === lastBroadcastSig) return;
       lastBroadcastSig = sig;
       roomRef.child('video').set({
-        id: currentVideoId, listId: currentPlaylistId, index: idx,
+        id: currentVideoId, listId: currentPlaylistId, playlistVids: sharedPlaylistVids, index: idx,
         state: pState, time: curTime, updatedBy: myPlayerId, ts: Date.now()
       });
     }
 
     function jumpPlaylistBy(delta) {
-      if (!ytPlayer || !ytPlayerReady || !currentPlaylistId) return;
-      const listArr = getPlaylistArray();
-      const curIdx = getAccuratePlaylistIndex(currentVideoId);
-      const nextIdx = curIdx + delta;
-      if (nextIdx < 0) return;
-      if (listArr && nextIdx >= listArr.length) return;
+      if (!ytPlayer || !ytPlayerReady || sharedPlaylistVids.length === 0) return;
+      const nextIdx = currentPlaylistIndex + delta;
+      if (nextIdx < 0 || nextIdx >= sharedPlaylistVids.length) return;
+      const nextVid = Reflect.get(sharedPlaylistVids, nextIdx);
+      if (!nextVid) return;
 
       unlockYtSync();
-      const nextVid = (listArr && nextIdx < listArr.length) ? Reflect.get(listArr, nextIdx) : '';
+      lastBroadcastSig = '';
       currentPlaylistIndex = nextIdx;
-      if (nextVid) currentVideoId = nextVid;
-
-      lockYtSync(1600);
-      if (ytPlayer.playVideoAt) {
-        ytPlayer.playVideoAt(nextIdx);
-      } else if (delta > 0 && ytPlayer.nextVideo) {
-        ytPlayer.nextVideo();
-      } else if (delta < 0 && ytPlayer.previousVideo) {
-        ytPlayer.previousVideo();
-      }
-      if (ytPlayer.playVideo) ytPlayer.playVideo();
+      currentVideoId = nextVid;
 
       if (roomRef) {
-        lastBroadcastSig = '';
         roomRef.child('video').set({
-          id: currentVideoId, listId: currentPlaylistId, index: nextIdx,
+          id: nextVid, listId: currentPlaylistId, playlistVids: sharedPlaylistVids, index: nextIdx,
           state: 'play', time: 0, updatedBy: myPlayerId, ts: Date.now()
         });
       }
+      playSingleVideoDirectly(nextVid, 0, true);
     }
 
     function calcSyncedTime(v) {
@@ -1176,84 +1151,116 @@
     }
 // === パート7/8（後半・その2-A）ここまで ===
 // === パート7/8（後半・その2-B）ここから ===
-    let loadedPlayerListId = '';
+    let isFetchingPlaylistIds = false;
     let initialTargetVid = '';
-    function loadYtVideo(vid, broadcast, listId, listIndex, seekTime, autoPlay) {
+
+    function playSingleVideoDirectly(vid, seekTime, autoPlay) {
+      if (!vid || !ytPlayer || !ytPlayerReady) return;
+      const targetSeek = (typeof seekTime === 'number') ? seekTime : 0;
+      const shouldPlay = (autoPlay !== false);
+      lockYtSync(1600);
+      ytPlayer.loadVideoById({ videoId: vid, startSeconds: targetSeek });
+      if (!shouldPlay && ytPlayer.pauseVideo) {
+        setTimeout(function() { if (ytPlayer && ytPlayer.pauseVideo) ytPlayer.pauseVideo(); }, 450);
+      }
+    }
+
+    function extractAndSharePlaylistIds() {
+      if (!ytPlayer || !ytPlayer.getPlaylist) return false;
+      const arr = ytPlayer.getPlaylist();
+      if (!Array.isArray(arr) || arr.length === 0) return false;
+      sharedPlaylistVids = arr.slice();
+      let startIdx = 0;
+      if (initialTargetVid && sharedPlaylistVids.indexOf(initialTargetVid) >= 0) {
+        startIdx = sharedPlaylistVids.indexOf(initialTargetVid);
+      }
+      initialTargetVid = '';
+      isFetchingPlaylistIds = false;
+      currentPlaylistIndex = startIdx;
+      const firstVid = Reflect.get(sharedPlaylistVids, startIdx);
+      currentVideoId = firstVid;
+
+      if (roomRef) {
+        lastBroadcastSig = '';
+        roomRef.child('video').set({
+          id: firstVid, listId: currentPlaylistId, playlistVids: sharedPlaylistVids, index: startIdx,
+          state: 'play', time: 0, updatedBy: myPlayerId, ts: Date.now()
+        });
+      }
+      playSingleVideoDirectly(firstVid, 0, true);
+      return true;
+    }
+
+    function loadYtVideo(vid, broadcast, listId, listIndex, seekTime, autoPlay, incomingVids) {
       const targetList = listId || '';
       const targetIdx = (typeof listIndex === 'number') ? listIndex : 0;
       const targetSeek = (typeof seekTime === 'number') ? seekTime : 0;
       const shouldPlay = (autoPlay !== false);
       if (!vid && !targetList) return;
+
       currentVideoId = vid || '';
       currentPlaylistId = targetList;
       currentPlaylistIndex = targetIdx;
+      if (Array.isArray(incomingVids)) {
+        sharedPlaylistVids = incomingVids.slice();
+      } else if (broadcast) {
+        sharedPlaylistVids = new Array();
+      }
 
       if (broadcast) {
         unlockYtSync();
         lastBroadcastSig = '';
-        if (vid && !targetList) fetchYtMeta(vid, true);
-        if (roomRef) {
-          roomRef.child('video').set({
-            id: currentVideoId, listId: currentPlaylistId, index: targetIdx,
-            state: 'play', time: 0, updatedBy: myPlayerId, ts: Date.now()
-          });
+        if (vid && !targetList) {
+          fetchYtMeta(vid, true);
+          if (roomRef) {
+            roomRef.child('video').set({
+              id: vid, listId: '', playlistVids: new Array(), index: 0,
+              state: 'play', time: 0, updatedBy: myPlayerId, ts: Date.now()
+            });
+          }
         }
       }
 
       if (currentMode !== 'screen') {
-        pendingYtLoad = { vid: currentVideoId, listId: currentPlaylistId, index: currentPlaylistIndex, seekTime: targetSeek, autoPlay: shouldPlay };
+        pendingYtLoad = { vid: currentVideoId, listId: currentPlaylistId, index: currentPlaylistIndex, seekTime: targetSeek, autoPlay: shouldPlay, playlistVids: sharedPlaylistVids };
         return;
       }
 
       if (!ytReady && !(window.YT && window.YT.Player)) {
-        pendingYtLoad = { vid: currentVideoId, listId: currentPlaylistId, index: currentPlaylistIndex, seekTime: targetSeek, autoPlay: shouldPlay };
+        pendingYtLoad = { vid: currentVideoId, listId: currentPlaylistId, index: currentPlaylistIndex, seekTime: targetSeek, autoPlay: shouldPlay, playlistVids: sharedPlaylistVids };
         return;
       }
       ytReady = true;
 
+      const needExtractList = (broadcast && targetList && sharedPlaylistVids.length === 0);
+
       if (ytPlayer) {
         if (!ytPlayerReady) {
-          pendingYtLoad = { vid: currentVideoId, listId: currentPlaylistId, index: currentPlaylistIndex, seekTime: targetSeek, autoPlay: shouldPlay };
+          pendingYtLoad = { vid: currentVideoId, listId: currentPlaylistId, index: currentPlaylistIndex, seekTime: targetSeek, autoPlay: shouldPlay, playlistVids: sharedPlaylistVids };
           return;
         }
-        lockYtSync(1800);
-        if (targetList) {
-          if (loadedPlayerListId !== targetList && ytPlayer.loadPlaylist) {
-            loadedPlayerListId = targetList;
-            initialTargetVid = vid || '';
-            ytPlayer.loadPlaylist({ list: targetList, listType: 'playlist', index: targetIdx, startSeconds: targetSeek });
-          } else {
-            let resolvedIdx = targetIdx;
-            const arr = getPlaylistArray();
-            if (arr && vid && arr.indexOf(vid) >= 0) {
-              resolvedIdx = arr.indexOf(vid);
-              currentPlaylistIndex = resolvedIdx;
-            }
-            if (ytPlayer.playVideoAt) ytPlayer.playVideoAt(resolvedIdx);
-            if (targetSeek > 0 && ytPlayer.seekTo) ytPlayer.seekTo(targetSeek, true);
-            if (shouldPlay && ytPlayer.playVideo) ytPlayer.playVideo();
-          }
-        } else if (vid) {
-          loadedPlayerListId = '';
-          initialTargetVid = '';
-          ytPlayer.loadVideoById({ videoId: vid, startSeconds: targetSeek });
+        if (needExtractList && ytPlayer.cuePlaylist) {
+          isFetchingPlaylistIds = true;
+          initialTargetVid = vid || '';
+          lockYtSync(2500);
+          ytPlayer.cuePlaylist({ list: targetList, listType: 'playlist', index: 0 });
+          return;
         }
-        if (!shouldPlay && ytPlayer.pauseVideo) {
-          setTimeout(function() { if (ytPlayer && ytPlayer.pauseVideo) ytPlayer.pauseVideo(); }, 450);
+        isFetchingPlaylistIds = false;
+        const playVid = currentVideoId || (sharedPlaylistVids.length > targetIdx ? Reflect.get(sharedPlaylistVids, targetIdx) : '');
+        if (playVid) {
+          currentVideoId = playVid;
+          playSingleVideoDirectly(playVid, targetSeek, shouldPlay);
         }
       } else {
         ytPlayerReady = false;
-        lockYtSync(2000);
-        loadedPlayerListId = targetList;
+        lockYtSync(2500);
+        isFetchingPlaylistIds = needExtractList;
         initialTargetVid = vid || '';
         const pVars = { rel: 0, modestbranding: 1, cc_load_policy: 1, cc_lang_pref: 'ja', hl: 'ja', autoplay: shouldPlay ? 1 : 0, loop: 0 };
-        if (targetList) {
+        if (needExtractList) {
           pVars.listType = 'playlist';
           pVars.list = targetList;
-          pVars.index = targetIdx;
-          ytPlayerHasPlaylist = true;
-        } else {
-          ytPlayerHasPlaylist = false;
         }
         const playerCfg = {
           playerVars: pVars,
@@ -1264,19 +1271,13 @@
               if (pendingYtLoad) {
                 const p = pendingYtLoad;
                 pendingYtLoad = null;
-                loadYtVideo(p.vid, false, p.listId, p.index, p.seekTime, p.autoPlay);
+                loadYtVideo(p.vid, false, p.listId, p.index, p.seekTime, p.autoPlay, p.playlistVids);
                 return;
               }
-              if (targetList && initialTargetVid) {
-                const arr = getPlaylistArray();
-                if (arr && arr.indexOf(initialTargetVid) >= 0) {
-                  const foundIdx = arr.indexOf(initialTargetVid);
-                  if (foundIdx !== targetIdx && ytPlayer.playVideoAt) {
-                    currentPlaylistIndex = foundIdx;
-                    ytPlayer.playVideoAt(foundIdx);
-                  }
-                }
-                initialTargetVid = '';
+              if (isFetchingPlaylistIds) {
+                if (extractAndSharePlaylistIds()) return;
+                setTimeout(function() { if (isFetchingPlaylistIds) extractAndSharePlaylistIds(); }, 600);
+                return;
               }
               if (targetSeek > 0 && ytPlayer.seekTo) {
                 ytPlayer.seekTo(targetSeek, true);
@@ -1286,29 +1287,16 @@
               } else if (!shouldPlay && ytPlayer.pauseVideo) {
                 ytPlayer.pauseVideo();
               }
-              lockYtSync(1500);
+              lockYtSync(1400);
             },
             onStateChange: function(e) {
+              if (isFetchingPlaylistIds) {
+                if (extractAndSharePlaylistIds()) return;
+              }
               if (e.data === 1) {
-                if (currentPlaylistId && initialTargetVid) {
-                  const arr = getPlaylistArray();
-                  if (arr && arr.indexOf(initialTargetVid) >= 0) {
-                    const foundIdx = arr.indexOf(initialTargetVid);
-                    const curIdx = getAccuratePlaylistIndex('');
-                    if (foundIdx !== curIdx && ytPlayer.playVideoAt) {
-                      initialTargetVid = '';
-                      currentPlaylistIndex = foundIdx;
-                      lockYtSync(1500);
-                      ytPlayer.playVideoAt(foundIdx);
-                      return;
-                    }
-                  }
-                  initialTargetVid = '';
-                }
                 const vd = (ytPlayer && ytPlayer.getVideoData) ? ytPlayer.getVideoData() : null;
                 const playingId = (vd && vd.video_id) ? vd.video_id : currentVideoId;
                 if (playingId) currentVideoId = playingId;
-                currentPlaylistIndex = getAccuratePlaylistIndex(playingId);
                 const isNewLog = (playingId && playingId !== lastAnnouncedVid);
                 capturePlayerVideoMeta(isNewLog);
                 if (!isSyncingYt && roomRef) {
@@ -1321,34 +1309,31 @@
                 if (dur > 0 && (dur - cur) < 1.2) return;
                 broadcastCurrentPlayerState('pause');
               } else if (e.data === 0) {
-                if (!currentPlaylistId) return;
-                const listArr = getPlaylistArray();
-                const curIdx = getAccuratePlaylistIndex(currentVideoId);
-                const nextIdx = curIdx + 1;
-                if (listArr && nextIdx < listArr.length) {
-                  const nextVid = Reflect.get(listArr, nextIdx);
+                if (sharedPlaylistVids.length === 0) return;
+                const nextIdx = currentPlaylistIndex + 1;
+                if (nextIdx < sharedPlaylistVids.length) {
+                  const nextVid = Reflect.get(sharedPlaylistVids, nextIdx);
                   currentPlaylistIndex = nextIdx;
-                  if (nextVid) currentVideoId = nextVid;
-                  lockYtSync(1800);
-                  if (ytPlayer.playVideoAt) ytPlayer.playVideoAt(nextIdx);
+                  currentVideoId = nextVid;
                   if (roomRef) {
                     lastBroadcastSig = '';
                     roomRef.child('video').set({
-                      id: currentVideoId, listId: currentPlaylistId, index: nextIdx,
+                      id: nextVid, listId: currentPlaylistId, playlistVids: sharedPlaylistVids, index: nextIdx,
                       state: 'play', time: 0, updatedBy: myPlayerId, ts: Date.now()
                     });
                   }
+                  playSingleVideoDirectly(nextVid, 0, true);
                 } else {
                   if (ytPlayer.stopVideo) ytPlayer.stopVideo();
                   if (!isSyncingYt && roomRef) {
-                    broadcastCurrentPlayerState('pause', curIdx, currentVideoId);
+                    broadcastCurrentPlayerState('pause', currentPlaylistIndex, currentVideoId);
                   }
                 }
               }
             }
           }
         };
-        if (vid) {
+        if (!needExtractList && vid) {
           playerCfg.videoId = vid;
         }
         ytPlayer = new YT.Player('yt-player-frame', playerCfg);
@@ -1459,51 +1444,27 @@
 
       roomRef.child('video').on('value', function(snap) {
         const v = snap.val();
-        if (!v || (!v.id && !v.listId) || v.updatedBy === myPlayerId) return;
-        lockYtSync(1800);
+        if (!v || !v.id || v.updatedBy === myPlayerId) return;
+        lockYtSync(1600);
         const nextList = v.listId || '';
+        const incomingVids = Array.isArray(v.playlistVids) ? v.playlistVids : new Array();
         const nextIdx = (typeof v.index === 'number') ? v.index : 0;
         const syncedPos = calcSyncedTime(v);
         const wantPlay = (v.state === 'play');
+
+        currentPlaylistId = nextList;
+        sharedPlaylistVids = incomingVids.slice();
         currentPlaylistIndex = nextIdx;
-        if (v.id) currentVideoId = v.id;
 
         if (currentMode !== 'screen' || !ytPlayer || !ytPlayerReady) {
-          currentPlaylistId = nextList;
-          pendingYtLoad = { vid: currentVideoId, listId: nextList, index: nextIdx, seekTime: syncedPos, autoPlay: wantPlay };
+          currentVideoId = v.id;
+          pendingYtLoad = { vid: v.id, listId: nextList, index: nextIdx, seekTime: syncedPos, autoPlay: wantPlay, playlistVids: incomingVids };
           return;
         }
 
-        if (nextList && nextList !== loadedPlayerListId) {
-          loadYtVideo(v.id || '', false, nextList, nextIdx, syncedPos, wantPlay);
-          return;
-        } else if (nextList) {
-          currentPlaylistId = nextList;
-          let targetPlayIdx = nextIdx;
-          const arr = getPlaylistArray();
-          if (arr && v.id && arr.indexOf(v.id) >= 0) {
-            targetPlayIdx = arr.indexOf(v.id);
-            currentPlaylistIndex = targetPlayIdx;
-          }
-          const vd = ytPlayer.getVideoData ? ytPlayer.getVideoData() : null;
-          const localVid = (vd && vd.video_id) ? vd.video_id : '';
-          const localIdx = ytPlayer.getPlaylistIndex ? ytPlayer.getPlaylistIndex() : -1;
-          const needTrackChange = (v.id && localVid && v.id !== localVid) || (localIdx >= 0 && localIdx !== targetPlayIdx);
-          if (needTrackChange) {
-            if (ytPlayer.playVideoAt) ytPlayer.playVideoAt(targetPlayIdx);
-            if (syncedPos > 1 && ytPlayer.seekTo) {
-              setTimeout(function() {
-                if (ytPlayer && ytPlayer.seekTo) ytPlayer.seekTo(syncedPos, true);
-              }, 500);
-            }
-            if (wantPlay && ytPlayer.playVideo) ytPlayer.playVideo();
-            if (!wantPlay && ytPlayer.pauseVideo) {
-              setTimeout(function() { if (ytPlayer && ytPlayer.pauseVideo) ytPlayer.pauseVideo(); }, 500);
-            }
-            return;
-          }
-        } else if (!nextList && v.id && (v.id !== currentVideoId || loadedPlayerListId !== '')) {
-          loadYtVideo(v.id, false, '', 0, syncedPos, wantPlay);
+        if (v.id !== currentVideoId) {
+          currentVideoId = v.id;
+          playSingleVideoDirectly(v.id, syncedPos, wantPlay);
           return;
         }
 
@@ -1538,7 +1499,6 @@
       syncMyPresence();
     }
 // === パート8/8（前半）ここまで ===
-
 // === パート8/8（後半）ここから ===
     function switchMode(mode) {
       currentMode = mode;
@@ -1551,33 +1511,33 @@
         if (roomRef) {
           roomRef.child('video').once('value', function(snap) {
             const v = snap.val();
-            if (v && (v.id || v.listId)) {
+            if (v && v.id) {
               const syncedPos = calcSyncedTime(v);
               const wantPlay = (v.state === 'play');
               const nextList = v.listId || '';
               const nextIdx = (typeof v.index === 'number') ? v.index : 0;
+              const incomingVids = Array.isArray(v.playlistVids) ? v.playlistVids : new Array();
               pendingYtLoad = null;
-              if (ytPlayer && ytPlayerReady && nextList && nextList === loadedPlayerListId && getAccuratePlaylistIndex(v.id) === nextIdx) {
-                lockYtSync(1500);
-                ytPlayer.seekTo(syncedPos, true);
-                if (wantPlay) ytPlayer.playVideo(); else ytPlayer.pauseVideo();
-              } else if (ytPlayer && ytPlayerReady && !nextList && loadedPlayerListId === '' && v.id && v.id === currentVideoId) {
-                lockYtSync(1500);
+              if (ytPlayer && ytPlayerReady && v.id === currentVideoId) {
+                currentPlaylistId = nextList;
+                currentPlaylistIndex = nextIdx;
+                sharedPlaylistVids = incomingVids.slice();
+                lockYtSync(1400);
                 ytPlayer.seekTo(syncedPos, true);
                 if (wantPlay) ytPlayer.playVideo(); else ytPlayer.pauseVideo();
               } else {
-                loadYtVideo(v.id || currentVideoId, false, nextList, nextIdx, syncedPos, wantPlay);
+                loadYtVideo(v.id, false, nextList, nextIdx, syncedPos, wantPlay, incomingVids);
               }
             } else if (pendingYtLoad) {
               const p = pendingYtLoad;
               pendingYtLoad = null;
-              loadYtVideo(p.vid, false, p.listId, p.index, p.seekTime, p.autoPlay);
+              loadYtVideo(p.vid, false, p.listId, p.index, p.seekTime, p.autoPlay, p.playlistVids);
             }
           });
         } else if (pendingYtLoad) {
           const p = pendingYtLoad;
           pendingYtLoad = null;
-          loadYtVideo(p.vid, false, p.listId, p.index, p.seekTime, p.autoPlay);
+          loadYtVideo(p.vid, false, p.listId, p.index, p.seekTime, p.autoPlay, p.playlistVids);
         }
       }
       updateNearby();
