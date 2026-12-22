@@ -628,6 +628,17 @@
     const player = { id: myPlayerId, role: 'player', name: 'あなた', r: 2, c: 0, color: '#10b981', hex: 0x10b981, style: 'beanie', tx: 0, ty: 0, tz: 0 };
     const remotePlayers = {};
 
+    let renderUntil = 0;
+    let renderLoopRunning = false;
+    function wakeRender(ms) {
+      const target = performance.now() + (ms || 1200);
+      if (target > renderUntil) renderUntil = target;
+      if (!renderLoopRunning && typeof animate === 'function') {
+        renderLoopRunning = true;
+        requestAnimationFrame(animate);
+      }
+    }
+
     function seatPos(r, c) { return { x: (c - 3) * 1.55, y: r * 0.22 + 0.45, z: (r - 2) * 1.75 + 0.72 }; }
     function createActor3D(actor) {
       const g = buildAvatarMesh(actor.role, actor.hex);
@@ -669,7 +680,7 @@
     const raycaster = new THREE.Raycaster(), mouse = new THREE.Vector2();
     let isDrag = false, prevX = 0, prevY = 0, downX = 0, downY = 0;
 
-    renderer.domElement.addEventListener('mousedown', function(e) { isDrag = true; prevX = downX = e.clientX; prevY = downY = e.clientY; });
+    renderer.domElement.addEventListener('mousedown', function(e) { isDrag = true; prevX = downX = e.clientX; prevY = downY = e.clientY; wakeRender(500); });
     window.addEventListener('mouseup', function(e) {
       isDrag = false;
       if (Math.hypot(e.clientX - downX, e.clientY - downY) < 5 && currentMode === 'seats' && !inLobby) {
@@ -684,6 +695,7 @@
             player.r = d.r; player.c = d.c;
             const np = seatPos(d.r, d.c);
             player.tx = np.x; player.ty = np.y; player.tz = np.z;
+            wakeRender(1600);
             updateNearby();
             syncMyPresence();
           }
@@ -695,8 +707,12 @@
       camYaw -= (e.clientX - prevX) * 0.006;
       camPitch = Math.max(0.25, Math.min(1.25, camPitch + (e.clientY - prevY) * 0.006));
       prevX = e.clientX; prevY = e.clientY;
+      wakeRender(400);
     });
-    renderer.domElement.addEventListener('wheel', function(e) { camDist = Math.max(9, Math.min(24, camDist + e.deltaY * 0.01)); });
+    renderer.domElement.addEventListener('wheel', function(e) {
+      camDist = Math.max(9, Math.min(24, camDist + e.deltaY * 0.01));
+      wakeRender(400);
+    });
 
     function getNearbyNpc(actor) {
       const target = actor || player;
@@ -957,7 +973,7 @@
       }
     }
 <!-- === パート7/8（後半）ここまで === -->
-<!-- === パート8/8 ここから === -->
+<!-- === パート8/8（前半）ここから === -->
     let heartbeatTimer = null;
 
     function joinRoom(roomId) {
@@ -1019,6 +1035,7 @@
             Reflect.deleteProperty(remotePlayers, cid);
           }
         }
+        wakeRender(1600);
       });
 
       logMsgs.innerHTML = '';
@@ -1077,11 +1094,14 @@
 
       syncMyPresence();
     }
+<!-- === パート8/8（前半）ここまで === -->
+<!-- === パート8/8（後半）ここから === -->
     function switchMode(mode) {
       currentMode = mode;
       document.getElementById('screen-view').style.display = (mode === 'screen') ? 'flex' : 'none';
       document.getElementById('btn-mode-seats').classList.toggle('active', mode === 'seats');
       document.getElementById('btn-mode-screen').classList.toggle('active', mode === 'screen');
+      if (mode === 'seats') wakeRender(800);
       updateNearby();
     }
 
@@ -1108,6 +1128,7 @@
       inLobby = false; applyPlayerStyle(player); player.mesh.visible = true; player.labelEl.style.display = 'flex';
       document.getElementById('lobby-overlay').style.display = 'none';
       switchMode('seats');
+      wakeRender(1600);
       if (rm !== currentRoomId || !roomRef) { joinRoom(rm); } else { syncMyPresence(); }
     };
 
@@ -1144,48 +1165,53 @@
     document.getElementById('btn-mode-seats').onclick = function() { if (!inLobby) switchMode('seats'); };
     document.getElementById('btn-mode-screen').onclick = function() { if (!inLobby) switchMode('screen'); };
     document.getElementById('btn-sound').onclick = function() { soundOn = !soundOn; this.textContent = soundOn ? '通知音: ON' : '通知音: OFF'; if (soundOn) playPopSound(); };
-    document.getElementById('btn-log-side').onclick = function() { logLeft = !logLeft; document.getElementById('main-container').classList.toggle('log-left', logLeft); this.textContent = logLeft ? 'ログ位置: 左' : 'ログ位置: 右'; };
+    document.getElementById('btn-log-side').onclick = function() { logLeft = !logLeft; document.getElementById('main-container').classList.toggle('log-left', logLeft); this.textContent = logLeft ? 'ログ位置: 左' : 'ログ位置: 右'; setTimeout(onResize, 50); };
     document.getElementById('btn-log-toggle').onclick = function() { const p = document.getElementById('log-panel'); p.classList.toggle('collapsed'); this.textContent = p.classList.contains('collapsed') ? 'ログを開く' : 'ログを隠す'; setTimeout(onResize, 50); };
     document.getElementById('btn-danmaku').onclick = function() { danmakuOn = !danmakuOn; this.textContent = danmakuOn ? 'プレイヤー弾幕: ON' : 'プレイヤー弾幕: OFF'; };
 
     function onResize() {
       if (wrap.clientWidth === 0) return;
       camera.aspect = wrap.clientWidth / wrap.clientHeight; camera.updateProjectionMatrix(); renderer.setSize(wrap.clientWidth, wrap.clientHeight);
+      wakeRender(500);
     }
     window.addEventListener('resize', onResize);
+    document.addEventListener('visibilitychange', function() { if (!document.hidden) wakeRender(800); });
 
     const projVec = new THREE.Vector3();
     let lastRenderTime = 0;
     function animate(now) {
+      if (document.hidden || currentMode !== 'seats' || inLobby || now > renderUntil) {
+        renderLoopRunning = false;
+        return;
+      }
       requestAnimationFrame(animate);
-      if (document.hidden) return;
       if (now - lastRenderTime < 32) return;
       lastRenderTime = now;
-      if (currentMode === 'seats' && !inLobby) {
-        camera.position.x = Math.sin(camYaw) * Math.cos(camPitch) * camDist;
-        camera.position.y = Math.sin(camPitch) * camDist + 1.5;
-        camera.position.z = Math.cos(camYaw) * Math.cos(camPitch) * camDist + 1.0;
-        camera.lookAt(0, 1.0, -0.5);
-        const list = new Array(player, Reflect.get(npcs, 0), Reflect.get(npcs, 1), Reflect.get(npcs, 2));
-        const rKeys = Object.keys(remotePlayers);
-        for (let i = 0; i < rKeys.length; i++) { list.push(Reflect.get(remotePlayers, Reflect.get(rKeys, i))); }
-        for (let i = 0; i < list.length; i++) {
-          const a = Reflect.get(list, i);
-          if (!a.mesh.visible) continue;
-          a.mesh.position.x += (a.tx - a.mesh.position.x) * 0.25;
-          a.mesh.position.y += (a.ty - a.mesh.position.y) * 0.25;
-          a.mesh.position.z += (a.tz - a.mesh.position.z) * 0.25;
-          projVec.set(a.mesh.position.x, a.mesh.position.y + 1.4, a.mesh.position.z);
-          projVec.project(camera);
-          a.labelEl.style.left = ((projVec.x * 0.5 + 0.5) * wrap.clientWidth) + 'px';
-          a.labelEl.style.top = ((-projVec.y * 0.5 + 0.5) * wrap.clientHeight) + 'px';
-        }
-        renderer.render(scene, camera);
+
+      camera.position.x = Math.sin(camYaw) * Math.cos(camPitch) * camDist;
+      camera.position.y = Math.sin(camPitch) * camDist + 1.5;
+      camera.position.z = Math.cos(camYaw) * Math.cos(camPitch) * camDist + 1.0;
+      camera.lookAt(0, 1.0, -0.5);
+      const list = new Array(player, Reflect.get(npcs, 0), Reflect.get(npcs, 1), Reflect.get(npcs, 2));
+      const rKeys = Object.keys(remotePlayers);
+      for (let i = 0; i < rKeys.length; i++) { list.push(Reflect.get(remotePlayers, Reflect.get(rKeys, i))); }
+      for (let i = 0; i < list.length; i++) {
+        const a = Reflect.get(list, i);
+        if (!a.mesh.visible) continue;
+        a.mesh.position.x += (a.tx - a.mesh.position.x) * 0.25;
+        a.mesh.position.y += (a.ty - a.mesh.position.y) * 0.25;
+        a.mesh.position.z += (a.tz - a.mesh.position.z) * 0.25;
+        projVec.set(a.mesh.position.x, a.mesh.position.y + 1.4, a.mesh.position.z);
+        projVec.project(camera);
+        a.labelEl.style.left = ((projVec.x * 0.5 + 0.5) * wrap.clientWidth) + 'px';
+        a.labelEl.style.top = ((-projVec.y * 0.5 + 0.5) * wrap.clientHeight) + 'px';
       }
+      renderer.render(scene, camera);
     }
     updateNearby();
-    requestAnimationFrame(animate);
+    wakeRender(1000);
   }
 </script>
 </body>
 </html>
+
