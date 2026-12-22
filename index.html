@@ -1211,7 +1211,8 @@
         unlockYtSync();
         lastBroadcastSig = '';
         if (vid && !targetList) {
-          fetchYtMeta(vid, true);
+          const isHost = !!(localStorage.getItem('theater_gemini_key'));
+          fetchYtMeta(vid, isHost);
           if (roomRef) {
             roomRef.child('video').set({
               id: vid, listId: '', playlistVids: new Array(), index: 0,
@@ -1297,7 +1298,8 @@
                 const vd = (ytPlayer && ytPlayer.getVideoData) ? ytPlayer.getVideoData() : null;
                 const playingId = (vd && vd.video_id) ? vd.video_id : currentVideoId;
                 if (playingId) currentVideoId = playingId;
-                const isNewLog = (playingId && playingId !== lastAnnouncedVid);
+                const isHost = !!(localStorage.getItem('theater_gemini_key'));
+                const isNewLog = isHost && (playingId && playingId !== lastAnnouncedVid);
                 capturePlayerVideoMeta(isNewLog);
                 if (!isSyncingYt && roomRef) {
                   broadcastCurrentPlayerState('play');
@@ -1508,7 +1510,11 @@
       if (mode === 'seats') {
         wakeRender(800);
       } else if (mode === 'screen') {
-        if (roomRef) {
+        if (pendingYtLoad) {
+          const p = pendingYtLoad;
+          pendingYtLoad = null;
+          loadYtVideo(p.vid, false, p.listId, p.index, p.seekTime, p.autoPlay, p.playlistVids);
+        } else if (!ytPlayer && roomRef) {
           roomRef.child('video').once('value', function(snap) {
             const v = snap.val();
             if (v && v.id) {
@@ -1517,27 +1523,9 @@
               const nextList = v.listId || '';
               const nextIdx = (typeof v.index === 'number') ? v.index : 0;
               const incomingVids = Array.isArray(v.playlistVids) ? v.playlistVids : new Array();
-              pendingYtLoad = null;
-              if (ytPlayer && ytPlayerReady && v.id === currentVideoId) {
-                currentPlaylistId = nextList;
-                currentPlaylistIndex = nextIdx;
-                sharedPlaylistVids = incomingVids.slice();
-                lockYtSync(1400);
-                ytPlayer.seekTo(syncedPos, true);
-                if (wantPlay) ytPlayer.playVideo(); else ytPlayer.pauseVideo();
-              } else {
-                loadYtVideo(v.id, false, nextList, nextIdx, syncedPos, wantPlay, incomingVids);
-              }
-            } else if (pendingYtLoad) {
-              const p = pendingYtLoad;
-              pendingYtLoad = null;
-              loadYtVideo(p.vid, false, p.listId, p.index, p.seekTime, p.autoPlay, p.playlistVids);
+              loadYtVideo(v.id, false, nextList, nextIdx, syncedPos, wantPlay, incomingVids);
             }
           });
-        } else if (pendingYtLoad) {
-          const p = pendingYtLoad;
-          pendingYtLoad = null;
-          loadYtVideo(p.vid, false, p.listId, p.index, p.seekTime, p.autoPlay, p.playlistVids);
         }
       }
       updateNearby();
