@@ -1,4 +1,4 @@
-<!-- === パート1/12 ここから === -->
+<!-- === パート1/13 ここから === -->
 <!DOCTYPE html>
 <html lang="ja">
 <head>
@@ -108,8 +108,8 @@
     color: #94a3b8;
     pointer-events: none;
   }
-/* === パート1/12 ここまで === */
-/* === パート2/12 ここから === */
+/* === パート1/13 ここまで === */
+/* === パート2/13 ここから === */
   #lobby-overlay {
     display: flex;
     position: fixed;
@@ -225,8 +225,8 @@
   textarea { flex: 1; background-color: #0b0e14; border: 1px solid #334155; color: #f8fafc; padding: 6px 8px; border-radius: 4px; font-size: 13px; font-family: inherit; resize: none; line-height: 1.4; }
 </style>
 </head>
-<!-- === パート2/12 ここまで === -->
-<!-- === パート3/12 ここから === -->
+<!-- === パート2/13 ここまで === -->
+<!-- === パート3/13 ここから === -->
 <body>
   <header>
     <div class="btn-group">
@@ -328,8 +328,8 @@
       <button id="btn-reenter" class="active" style="width:100%; justify-content:center; padding:10px; font-weight:bold;">シアター（観客席）に入室する</button>
     </div>
   </div>
-<!-- === パート3/12 ここまで === -->
-<!-- === パート4/12 ここから === -->
+<!-- === パート3/13 ここまで === -->
+<!-- === パート4/13 ここから === -->
 <script>
 // === JavaScript 開始 ===
 
@@ -488,8 +488,8 @@
         scene.add(group);
       }
     }
-// === パート4/12 ここまで ===
-// === パート5/12 ここから ===
+// === パート4/13 ここまで ===
+// === パート5/13 ここから ===
     function makeWireRim(cx, fMat) {
       const rg = new THREE.Group();
       const topB = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.018, 0.022), fMat); topB.position.set(cx, 0.045, 0); rg.add(topB);
@@ -621,8 +621,8 @@
       }
       return g;
     }
-// === パート5/12 ここまで ===
-// === パート6/12 ここから ===
+// === パート5/13 ここまで ===
+// === パート6/13 ここから ===
     function applyPlayerStyle(actor) {
       if (!actor.mesh || !actor.mesh.userData.bodyMat) return;
       actor.mesh.userData.bodyMat.color.setHex(actor.hex);
@@ -822,8 +822,8 @@
       }
       logHeader.textContent = near ? ('会話エリア: ' + near.name + ' の周辺') : '会話エリア: 全体（近くにNPCはいません）';
     }
-// === パート6/12 ここまで ===
-// === パート7/12 ここから ===
+// === パート6/13 ここまで ===
+// === パート7/13 ここから ===
     let soundOn = true;
     let sharedAudioCtx = null;
     let currentVideoTitle = '';
@@ -986,8 +986,8 @@
         }
       } catch (e) {}
     }
-// === パート7/12 ここまで ===
-// === パート8/12 ここから ===
+// === パート7/13 ここまで ===
+// === パート8/13 ここから ===
     let cachedArticleUrl = '';
     let cachedArticleText = '';
     let currentPlaylistIndex = 0;
@@ -1088,8 +1088,8 @@
         renderChatItem({ senderId: 'sys', name: 'システム', text: 'AI通信エラー: ' + err.message, color: '#f87171', isPlayer: false });
       }
     }
-// === パート8/12 ここまで ===
-// === パート9/12 ここから ===
+// === パート8/13 ここまで ===
+// === パート9/13 ここから ===
     function handleSend() {
       const inp = document.getElementById('chat-input'), txt = inp.value.trim();
       if (!txt) return;
@@ -1217,8 +1217,8 @@
         }
       } catch (e) {}
     }
-// === パート9/12 ここまで ===
-// === パート10/12 ここから ===
+// === パート9/13 ここまで ===
+// === パート10/13 ここから ===
     let isFetchingPlaylistIds = false;
     let initialTargetVid = '';
 
@@ -1407,8 +1407,8 @@
         ytPlayer = new YT.Player('yt-player-frame', playerCfg);
       }
     }
-// === パート10/12 ここまで ===
-// === パート11/12 ここから ===
+// === パート10/13 ここまで ===
+// === パート11/13 ここから ===
     let heartbeatTimer = null;
 
     function joinRoom(roomId) {
@@ -1613,8 +1613,8 @@
 
       syncMyPresence();
     }
-// === パート11/12 ここまで ===
-// === パート12/12 ここから ===
+// === パート11/13 ここまで ===
+// === パート12/13 ここから ===
     function switchMode(mode) {
       currentMode = mode;
       document.getElementById('screen-view').style.display = (mode === 'screen') ? 'flex' : 'none';
@@ -1684,6 +1684,7 @@
         pushChatMessage('sys', 'シアター案内', player.name + ' がロビーへ退席しました', '#94a3b8', false, 'none');
       }
     };
+
     document.getElementById('btn-reenter').onclick = function() {
       const nm = document.getElementById('lobby-name').value.trim();
       const rm = document.getElementById('lobby-room').value.trim() || 'cinema-01';
@@ -1716,7 +1717,8 @@
         pushChatMessage('sys', 'シアター案内', player.name + ' が座席に戻りました', '#94a3b8', false, 'join');
       }
     };
-
+// === パート12/13 ここまで ===
+// === パート13/13 ここから ===
     document.getElementById('btn-clear-chat').onclick = function() {
       if (!confirm('この部屋のチャット履歴とAIの会話記憶を全員の画面からリセットしますか？')) return;
       logMsgs.innerHTML = '';
@@ -1726,14 +1728,27 @@
 
     document.getElementById('btn-yt-load').onclick = function() {
       const parsed = parseYtTarget(document.getElementById('yt-url-input').value.trim());
-      if (parsed.vid || parsed.listId) loadYtVideo(parsed.vid, true, parsed.listId, 0, 0, true);
+      if (parsed.vid || parsed.listId) {
+        if (currentVideoMemo) {
+          document.getElementById('yt-memo-input').value = '';
+          currentVideoMemo = '';
+          updateTitleBadge();
+          if (roomRef) {
+            roomRef.child('videoMeta').set({ title: currentVideoTitle, author: currentVideoAuthor, memo: '', announcedVid: lastAnnouncedVid });
+          }
+          renderChatItem({ senderId: 'sys', name: 'システム', text: '新しい動画を読み込んだため、前の作品メモを自動リセットしました。', color: '#94a3b8', isPlayer: false });
+        }
+        loadYtVideo(parsed.vid, true, parsed.listId, 0, 0, true);
+      }
     };
+
     document.getElementById('btn-yt-prev').onclick = function() {
       jumpPlaylistBy(-1);
     };
     document.getElementById('btn-yt-next').onclick = function() {
       jumpPlaylistBy(1);
     };
+
     document.getElementById('btn-yt-memo').onclick = function() {
       currentVideoMemo = document.getElementById('yt-memo-input').value.trim();
       updateTitleBadge();
@@ -1742,6 +1757,7 @@
       }
       renderChatItem({ senderId: 'sys', name: 'システム', text: '作品メモをAIと相棒に共有しました。', color: '#94a3b8', isPlayer: false });
     };
+
     document.getElementById('btn-yt-memo-clear').onclick = function() {
       document.getElementById('yt-memo-input').value = '';
       currentVideoMemo = '';
@@ -1751,6 +1767,7 @@
       }
       renderChatItem({ senderId: 'sys', name: 'システム', text: '作品メモを消去しました。', color: '#94a3b8', isPlayer: false });
     };
+
     document.getElementById('btn-send').onclick = handleSend;
     document.getElementById('chat-input').onkeydown = function(e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSend(); } };
     document.getElementById('btn-mode-seats').onclick = function() { if (!inLobby) switchMode('seats'); };
@@ -1805,4 +1822,3 @@
 </script>
 </body>
 </html>
-
