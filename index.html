@@ -1348,7 +1348,7 @@
           if (roomRef) {
             roomRef.child('video').set({
               id: vid, listId: '', playlistVids: new Array(), index: 0,
-              state: 'play', time: 0, updatedBy: myPlayerId, ts: Date.now()
+              state: 'play', time: targetSeek, updatedBy: myPlayerId, ts: Date.now()
             });
           }
         }
