@@ -657,9 +657,29 @@
     const remotePlayers = {};
     const myJoinedAt = Date.now();
     let lastActivityTime = Date.now();
+    let afkCheckTimer = null;
+
+    function checkAndApplyAfk() {
+      if (inLobby) return;
+      const idleMs = Date.now() - lastActivityTime;
+      if (!player.isAfk && idleMs >= 300000) {
+        player.isAfk = true;
+        applyPlayerStyle(player);
+        if (roomRef) syncMyPresence();
+      }
+    }
+
+    function scheduleAfkTimer() {
+      if (afkCheckTimer) clearTimeout(afkCheckTimer);
+      const remain = Math.max(1000, 300000 - (Date.now() - lastActivityTime));
+      afkCheckTimer = setTimeout(function() {
+        checkAndApplyAfk();
+      }, remain + 500);
+    }
 
     function recordUserActivity() {
       lastActivityTime = Date.now();
+      scheduleAfkTimer();
       if (player.isAfk) {
         player.isAfk = false;
         applyPlayerStyle(player);
@@ -678,6 +698,16 @@
         recordUserActivity();
       }
     });
+
+    document.addEventListener('visibilitychange', function() {
+      if (document.hidden) {
+        checkAndApplyAfk();
+        scheduleAfkTimer();
+      } else {
+        checkAndApplyAfk();
+      }
+    });
+    scheduleAfkTimer();
 
     function getActiveAiHostInfo() {
       const candidates = new Array();
@@ -1364,9 +1394,9 @@
               }
               if (e.data === 1) {
                 const vd = (ytPlayer && ytPlayer.getVideoData) ? ytPlayer.getVideoData() : null;
-                const playingId = (vd && vd.video_id) ? vd.video_id : currentVideoId;
-                if (playingId) currentVideoId = playingId;
-                const isNewLog = isMyActiveAiHost() && (playingId && playingId !== lastAnnouncedVid);
+                const playingId = (vd && vd.video_id) ? vd.video_id : '';
+                if (!playingId || (currentVideoId && playingId !== currentVideoId)) return;
+                const isNewLog = isMyActiveAiHost() && (playingId !== lastAnnouncedVid);
                 capturePlayerVideoMeta(isNewLog);
                 if (!isSyncingYt && roomRef) {
                   broadcastCurrentPlayerState('play');
@@ -1424,17 +1454,12 @@
 
       currentRoomId = roomId || 'cinema-01';
       roomRef = fbDb.ref('rooms/' + currentRoomId);
-      roomRef.child('players/' + myPlayerId).onDisconnect().remove();
       updateRoomBadge();
 
       heartbeatTimer = setInterval(function() {
         if (!roomRef) return;
         if (!inLobby) {
-          const idleMs = Date.now() - lastActivityTime;
-          if (!player.isAfk && idleMs >= 300000) {
-            player.isAfk = true;
-            applyPlayerStyle(player);
-          }
+          checkAndApplyAfk();
           syncMyPresence();
         }
       }, 10000);
@@ -1446,11 +1471,13 @@
 
         if (!initialPlayersChecked) {
           initialPlayersChecked = true;
-          let otherCount = 0;
+          let otherActiveCount = 0;
           for (let i = 0; i < ids.length; i++) {
-            if (Reflect.get(ids, i) !== myPlayerId) otherCount++;
+            const oid = Reflect.get(ids, i);
+            const od = Reflect.get(val, oid);
+            if (oid !== myPlayerId && od && !od.inLobby) otherActiveCount++;
           }
-          if (otherCount === 0) {
+          if (otherActiveCount === 0) {
             currentVideoId = '';
             currentPlaylistId = '';
             currentPlaylistIndex = 0;
