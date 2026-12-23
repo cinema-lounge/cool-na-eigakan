@@ -970,7 +970,7 @@
           roomRef.child('videoMeta').set({ title: currentVideoTitle, author: currentVideoAuthor, memo: currentVideoMemo, announcedVid: lastAnnouncedVid });
         }
         const label = '♪ 再生開始: 「' + currentVideoTitle + '」' + (currentVideoAuthor ? ' / ' + currentVideoAuthor : '');
-        pushChatMessage('sys', '上映案内', label, '#38bdf8', false, 'none');
+        pushChatMessage('sys', '上映案内', label, '#94a3b8', false, 'none');
       }
     }
 
@@ -1035,7 +1035,7 @@
           const fetched = await fetchWebPageText(foundUrl);
           if (fetched) {
             const preview = fetched.replace(/^#\s*/, '').substring(0, 35);
-            renderChatItem({ senderId: 'sys', name: 'システム', text: '[URL読込完了: ' + preview + '...]', color: '#38bdf8', isPlayer: false });
+            renderChatItem({ senderId: 'sys', name: 'システム', text: '[URL読込完了: ' + preview + '...]', color: '#94a3b8', isPlayer: false });
           } else {
             renderChatItem({ senderId: 'sys', name: 'システム', text: '[URL読込不可] サイト側の制限で取得できませんでした（本文を直接コピペしてください）。', color: '#fbbf24', isPlayer: false });
           }
@@ -1376,9 +1376,8 @@
                 if (dur > 0 && (dur - cur) < 1.2) return;
                 broadcastCurrentPlayerState('pause');
               } else if (e.data === 0) {
-                if (sharedPlaylistVids.length === 0) return;
                 const nextIdx = currentPlaylistIndex + 1;
-                if (nextIdx < sharedPlaylistVids.length) {
+                if (sharedPlaylistVids.length > 0 && nextIdx < sharedPlaylistVids.length) {
                   const nextVid = Reflect.get(sharedPlaylistVids, nextIdx);
                   currentPlaylistIndex = nextIdx;
                   currentVideoId = nextVid;
@@ -1393,7 +1392,7 @@
                 } else {
                   if (ytPlayer.stopVideo) ytPlayer.stopVideo();
                   if (!isSyncingYt && roomRef) {
-                    broadcastCurrentPlayerState('pause', currentPlaylistIndex, currentVideoId);
+                    broadcastCurrentPlayerState('ended', currentPlaylistIndex, currentVideoId);
                   }
                 }
               }
@@ -1438,20 +1437,37 @@
         }
       }, 10000);
 
+      let initialPlayersChecked = false;
       roomRef.child('players').on('value', function(snap) {
         const val = snap.val() || {};
-        const now = Date.now();
         const ids = Object.keys(val);
+
+        if (!initialPlayersChecked) {
+          initialPlayersChecked = true;
+          let otherCount = 0;
+          for (let i = 0; i < ids.length; i++) {
+            if (Reflect.get(ids, i) !== myPlayerId) otherCount++;
+          }
+          if (otherCount === 0) {
+            currentVideoId = '';
+            currentPlaylistId = '';
+            currentPlaylistIndex = 0;
+            sharedPlaylistVids = new Array();
+            currentVideoTitle = '';
+            currentVideoAuthor = '';
+            lastAnnouncedVid = '';
+            pendingYtLoad = null;
+            updateTitleBadge();
+            roomRef.child('video').remove();
+            roomRef.child('videoMeta').remove();
+          }
+        }
 
         for (let i = 0; i < ids.length; i++) {
           const id = Reflect.get(ids, i);
           if (id === myPlayerId) continue;
           const d = Reflect.get(val, id);
-
-          if (!d || !d.ts || (now - d.ts > 35000)) {
-            roomRef.child('players/' + id).remove();
-            continue;
-          }
+          if (!d) continue;
 
           let rp = Reflect.get(remotePlayers, id);
           if (!rp) {
@@ -1471,12 +1487,14 @@
         const curIds = Object.keys(remotePlayers);
         for (let i = 0; i < curIds.length; i++) {
           const cid = Reflect.get(curIds, i);
-          const pd = Reflect.get(val, cid);
-          if (!pd || !pd.ts || (now - pd.ts > 35000)) {
+          if (!Reflect.get(val, cid)) {
             const rem = Reflect.get(remotePlayers, cid);
-            renderChatItem({ senderId: 'sys', name: 'シアター案内', text: rem.name + ' が退室しました', color: '#94a3b8', isPlayer: false, soundType: 'none' });
-            scene.remove(rem.mesh); rem.labelEl.remove();
             Reflect.deleteProperty(remotePlayers, cid);
+            if (rem) {
+              renderChatItem({ senderId: 'sys', name: 'シアター案内', text: rem.name + ' が退室しました', color: '#fde047', isPlayer: false, soundType: 'none' });
+              if (rem.mesh) scene.remove(rem.mesh);
+              if (rem.labelEl) rem.labelEl.remove();
+            }
           }
         }
         updateRoomBadge();
@@ -1493,7 +1511,7 @@
           if (m) renderChatItem(m);
         });
         initialMsgsLoaded = true;
-        pushChatMessage('sys', 'シアター案内', player.name + ' がシアターに入室しました', '#38bdf8', false, 'join');
+        pushChatMessage('sys', 'シアター案内', player.name + ' がシアターに入室しました', '#fde047', false, 'join');
       });
 
       roomRef.child('messages').limitToLast(40).on('child_added', function(snap) {
@@ -1533,7 +1551,7 @@
         sharedPlaylistVids = incomingVids.slice();
         currentPlaylistIndex = nextIdx;
 
-        if (isMyActiveAiHost() && v.id !== lastAnnouncedVid) {
+        if (isMyActiveAiHost() && v.id !== lastAnnouncedVid && v.state !== 'ended') {
           fetchYtMeta(v.id, true);
         }
 
@@ -1549,6 +1567,11 @@
           return;
         }
 
+        if (v.state === 'ended') {
+          if (ytPlayer.stopVideo) ytPlayer.stopVideo();
+          return;
+        }
+
         if (ytPlayer.seekTo) {
           const curLocal = ytPlayer.getCurrentTime ? ytPlayer.getCurrentTime() : 0;
           if (Math.abs(curLocal - syncedPos) > 1.5) {
@@ -1561,7 +1584,14 @@
 
       roomRef.child('videoMeta').on('value', function(snap) {
         const meta = snap.val();
-        if (!meta) return;
+        if (!meta) {
+          currentVideoTitle = '';
+          currentVideoAuthor = '';
+          currentVideoMemo = '';
+          document.getElementById('yt-memo-input').value = '';
+          updateTitleBadge();
+          return;
+        }
         currentVideoTitle = meta.title || '';
         currentVideoAuthor = meta.author || '';
         currentVideoMemo = meta.memo || '';
@@ -1592,7 +1622,7 @@
         if (roomRef) {
           roomRef.child('video').once('value', function(snap) {
             const v = snap.val();
-            if (v && v.id) {
+            if (v && v.id && v.state !== 'ended') {
               pendingYtLoad = null;
               const syncedPos = calcSyncedTime(v);
               const wantPlay = (v.state === 'play');
@@ -1647,7 +1677,7 @@
       setTheaterLeakVolume(true);
       updateNearby(); syncMyPresence();
       if (wasInRoom) {
-        pushChatMessage('sys', 'シアター案内', player.name + ' がロビーへ退席しました', '#94a3b8', false, 'none');
+        pushChatMessage('sys', 'シアター案内', player.name + ' がロビーへ退席しました', '#fde047', false, 'none');
       }
     };
     document.getElementById('btn-reenter').onclick = function() {
@@ -1679,7 +1709,7 @@
         joinRoom(rm);
       } else {
         syncMyPresence();
-        pushChatMessage('sys', 'シアター案内', player.name + ' が座席に戻りました', '#38bdf8', false, 'join');
+        pushChatMessage('sys', 'シアター案内', player.name + ' が座席に戻りました', '#fde047', false, 'join');
       }
     };
 
@@ -1706,7 +1736,7 @@
       if (roomRef) {
         roomRef.child('videoMeta').set({ title: currentVideoTitle, author: currentVideoAuthor, memo: currentVideoMemo, announcedVid: lastAnnouncedVid });
       }
-      renderChatItem({ senderId: 'sys', name: 'システム', text: '作品メモをAIと相棒に共有しました。', color: '#38bdf8', isPlayer: false });
+      renderChatItem({ senderId: 'sys', name: 'システム', text: '作品メモをAIと相棒に共有しました。', color: '#94a3b8', isPlayer: false });
     };
     document.getElementById('btn-yt-memo-clear').onclick = function() {
       document.getElementById('yt-memo-input').value = '';
@@ -1771,3 +1801,6 @@
 </script>
 </body>
 </html>
+
+
+
