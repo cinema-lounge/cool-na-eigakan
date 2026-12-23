@@ -968,6 +968,7 @@
         if (vid) lastAnnouncedVid = vid;
         if (roomRef) {
           roomRef.child('videoMeta').set({ title: currentVideoTitle, author: currentVideoAuthor, memo: currentVideoMemo, announcedVid: lastAnnouncedVid });
+          if (vid) roomRef.child('video/announcedVid').set(vid);
         }
         const label = '♪ 再生開始: 「' + currentVideoTitle + '」' + (currentVideoAuthor ? ' / ' + currentVideoAuthor : '');
         pushChatMessage('sys', '上映案内', label, '#fde047', false, 'none');
@@ -1277,6 +1278,7 @@
       if (broadcast) {
         unlockYtSync();
         lastBroadcastSig = '';
+        lastAnnouncedVid = '';
         if (vid && !targetList) {
           fetchYtMeta(vid, isMyActiveAiHost());
           if (roomRef) {
@@ -1540,6 +1542,7 @@
       roomRef.child('video').on('value', function(snap) {
         const v = snap.val();
         if (!v || !v.id || v.updatedBy === myPlayerId) return;
+        if (v.announcedVid) lastAnnouncedVid = v.announcedVid;
         lockYtSync(1600);
         const nextList = v.listId || '';
         const incomingVids = Array.isArray(v.playlistVids) ? v.playlistVids : new Array();
@@ -1551,7 +1554,13 @@
         sharedPlaylistVids = incomingVids.slice();
         currentPlaylistIndex = nextIdx;
 
-        if (isMyActiveAiHost() && v.id !== lastAnnouncedVid && v.state !== 'ended') {
+        if (v.state === 'ended') {
+          currentVideoId = v.id;
+          if (ytPlayer && ytPlayerReady && ytPlayer.stopVideo) ytPlayer.stopVideo();
+          return;
+        }
+
+        if (isMyActiveAiHost() && v.id !== lastAnnouncedVid) {
           fetchYtMeta(v.id, true);
         }
 
@@ -1564,11 +1573,6 @@
         if (v.id !== currentVideoId) {
           currentVideoId = v.id;
           playSingleVideoDirectly(v.id, syncedPos, wantPlay);
-          return;
-        }
-
-        if (v.state === 'ended') {
-          if (ytPlayer.stopVideo) ytPlayer.stopVideo();
           return;
         }
 
