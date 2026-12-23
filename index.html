@@ -1589,22 +1589,52 @@
       if (mode === 'seats') {
         wakeRender(800);
       } else if (mode === 'screen') {
-        if (pendingYtLoad) {
-          const p = pendingYtLoad;
-          pendingYtLoad = null;
-          loadYtVideo(p.vid, false, p.listId, p.index, p.seekTime, p.autoPlay, p.playlistVids);
-        } else if (!ytPlayer && roomRef) {
+        if (roomRef) {
           roomRef.child('video').once('value', function(snap) {
             const v = snap.val();
             if (v && v.id) {
+              pendingYtLoad = null;
               const syncedPos = calcSyncedTime(v);
               const wantPlay = (v.state === 'play');
               const nextList = v.listId || '';
               const nextIdx = (typeof v.index === 'number') ? v.index : 0;
               const incomingVids = Array.isArray(v.playlistVids) ? v.playlistVids : new Array();
-              loadYtVideo(v.id, false, nextList, nextIdx, syncedPos, wantPlay, incomingVids);
+
+              if (ytPlayer && ytPlayerReady && v.id === currentVideoId) {
+                currentPlaylistId = nextList;
+                currentPlaylistIndex = nextIdx;
+                sharedPlaylistVids = incomingVids.slice();
+                const curLocal = ytPlayer.getCurrentTime ? ytPlayer.getCurrentTime() : 0;
+                if (Math.abs(curLocal - syncedPos) > 2.0) {
+                  lockYtSync(1800);
+                  ytPlayer.seekTo(syncedPos, true);
+                }
+                if (wantPlay) {
+                  if (ytPlayer.getPlayerState && ytPlayer.getPlayerState() !== 1) {
+                    lockYtSync(1800);
+                    ytPlayer.playVideo();
+                  }
+                } else {
+                  if (ytPlayer.getPlayerState && ytPlayer.getPlayerState() === 1) {
+                    lockYtSync(1800);
+                    ytPlayer.pauseVideo();
+                  }
+                }
+              } else {
+                lockYtSync(2500);
+                loadYtVideo(v.id, false, nextList, nextIdx, syncedPos, wantPlay, incomingVids);
+              }
+            } else if (pendingYtLoad) {
+              const p = pendingYtLoad;
+              pendingYtLoad = null;
+              lockYtSync(2500);
+              loadYtVideo(p.vid, false, p.listId, p.index, p.seekTime, p.autoPlay, p.playlistVids);
             }
           });
+        } else if (pendingYtLoad) {
+          const p = pendingYtLoad;
+          pendingYtLoad = null;
+          loadYtVideo(p.vid, false, p.listId, p.index, p.seekTime, p.autoPlay, p.playlistVids);
         }
       }
       updateNearby();
@@ -1741,4 +1771,3 @@
 </script>
 </body>
 </html>
-
