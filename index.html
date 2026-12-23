@@ -970,7 +970,7 @@
           roomRef.child('videoMeta').set({ title: currentVideoTitle, author: currentVideoAuthor, memo: currentVideoMemo, announcedVid: lastAnnouncedVid });
         }
         const label = '♪ 再生開始: 「' + currentVideoTitle + '」' + (currentVideoAuthor ? ' / ' + currentVideoAuthor : '');
-        pushChatMessage('sys', '上映案内', label, '#94a3b8', false, 'none');
+        pushChatMessage('sys', '上映案内', label, '#fde047', false, 'none');
       }
     }
 
@@ -1491,7 +1491,7 @@
             const rem = Reflect.get(remotePlayers, cid);
             Reflect.deleteProperty(remotePlayers, cid);
             if (rem) {
-              renderChatItem({ senderId: 'sys', name: 'シアター案内', text: rem.name + ' が退室しました', color: '#fde047', isPlayer: false, soundType: 'none' });
+              renderChatItem({ senderId: 'sys', name: 'シアター案内', text: rem.name + ' が退室しました', color: '#94a3b8', isPlayer: false, soundType: 'none' });
               if (rem.mesh) scene.remove(rem.mesh);
               if (rem.labelEl) rem.labelEl.remove();
             }
@@ -1511,7 +1511,7 @@
           if (m) renderChatItem(m);
         });
         initialMsgsLoaded = true;
-        pushChatMessage('sys', 'シアター案内', player.name + ' がシアターに入室しました', '#fde047', false, 'join');
+        pushChatMessage('sys', 'シアター案内', player.name + ' がシアターに入室しました', '#94a3b8', false, 'join');
       });
 
       roomRef.child('messages').limitToLast(40).on('child_added', function(snap) {
@@ -1677,7 +1677,7 @@
       setTheaterLeakVolume(true);
       updateNearby(); syncMyPresence();
       if (wasInRoom) {
-        pushChatMessage('sys', 'シアター案内', player.name + ' がロビーへ退席しました', '#fde047', false, 'none');
+        pushChatMessage('sys', 'シアター案内', player.name + ' がロビーへ退席しました', '#94a3b8', false, 'none');
       }
     };
     document.getElementById('btn-reenter').onclick = function() {
@@ -1709,7 +1709,7 @@
         joinRoom(rm);
       } else {
         syncMyPresence();
-        pushChatMessage('sys', 'シアター案内', player.name + ' が座席に戻りました', '#fde047', false, 'join');
+        pushChatMessage('sys', 'シアター案内', player.name + ' が座席に戻りました', '#94a3b8', false, 'join');
       }
     };
 
@@ -1801,6 +1801,4 @@
 </script>
 </body>
 </html>
-
-
 
