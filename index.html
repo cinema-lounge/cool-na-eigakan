@@ -1149,6 +1149,21 @@
       }
     }
 
+    function parseStartTimeSec(url) {
+      const tm = url.match(/[?&#](?:t|start)=([0-9hms]+)/i);
+      if (!tm) return 0;
+      const raw = Reflect.get(tm, 1).toLowerCase();
+      if (/^\d+$/.test(raw)) return parseInt(raw, 10);
+      let sec = 0;
+      const hm = raw.match(/(\d+)h/);
+      const mm = raw.match(/(\d+)m/);
+      const sm = raw.match(/(\d+)s/);
+      if (hm) sec += parseInt(Reflect.get(hm, 1), 10) * 3600;
+      if (mm) sec += parseInt(Reflect.get(mm, 1), 10) * 60;
+      if (sm) sec += parseInt(Reflect.get(sm, 1), 10);
+      return sec;
+    }
+
     function parseYtTarget(url) {
       const shortHost = 'youtu' + '.be/';
       let vid = '';
@@ -1161,7 +1176,8 @@
       }
       const lm = url.match(/[?&]list=([a-zA-Z0-9_-]+)/);
       const listId = lm ? Reflect.get(lm, 1) : '';
-      return { vid: vid, listId: listId };
+      const startSec = parseStartTimeSec(url);
+      return { vid: vid, listId: listId, startSec: startSec };
     }
 
     function capturePlayerVideoMeta(shouldBroadcastLog) {
@@ -1790,7 +1806,7 @@
           }
           renderChatItem({ senderId: 'sys', name: 'システム', text: '新しい動画を読み込んだため、前の作品メモを自動リセットしました。', color: '#94a3b8', isPlayer: false });
         }
-        loadYtVideo(parsed.vid, true, parsed.listId, 0, 0, true);
+        loadYtVideo(parsed.vid, true, parsed.listId, 0, parsed.startSec || 0, true);
       }
     };
 
