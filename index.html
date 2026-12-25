@@ -238,6 +238,8 @@
   #log-messages { flex: 1; overflow-y: auto; padding: 10px; display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
   .msg-box { background-color: #1a2336; padding: 7px 10px; border-radius: 6px; border-left: 3px solid #64748b; line-height: 1.45; white-space: pre-wrap; }
   .msg-sender { font-size: 11px; font-weight: bold; margin-bottom: 2px; }
+  .msg-video-link { cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+  .msg-video-link:hover { color: #fef08a; opacity: 0.9; }
   #chat-input-area { padding: 8px; background-color: #131824; border-top: 1px solid #263044; display: flex; gap: 6px; align-items: flex-end; }
   textarea { flex: 1; background-color: #0b0e14; border: 1px solid #334155; color: #f8fafc; padding: 6px 8px; border-radius: 4px; font-size: 13px; font-family: inherit; resize: none; line-height: 1.4; }
 </style>
@@ -963,7 +965,36 @@
       }
 
       const box = document.createElement('div'); box.className = 'msg-box'; box.style.borderLeftColor = data.color || '#64748b';
-      box.innerHTML = '<div class="msg-sender" style="color:' + (data.color || '#cbd5e1') + '">' + data.name + '</div><div>' + data.text + '</div>';
+      if (data.localMsgKey) box.setAttribute('data-msg-key', data.localMsgKey);
+      const senderDiv = document.createElement('div');
+      senderDiv.className = 'msg-sender';
+      senderDiv.style.color = data.color || '#cbd5e1';
+      senderDiv.textContent = data.name;
+      const bodyDiv = document.createElement('div');
+      bodyDiv.textContent = data.text;
+
+      if (data.videoId && typeof data.videoId === 'string') {
+        bodyDiv.className = 'msg-video-link';
+        bodyDiv.title = 'クリックしてこの動画を最初から再生';
+        bodyDiv.onclick = function() {
+          if (inLobby) return;
+          if (!confirm('この動画を2人のスクリーンで最初から再生しますか？\n' + data.text)) return;
+          if (currentMode !== 'screen') switchMode('screen');
+          loadYtVideo(data.videoId, true, '', 0, 0, true);
+        };
+      } else if (data.name === '上映案内' && data.text && data.text.indexOf('♪ 再生開始:') === 0) {
+        bodyDiv.className = 'msg-video-link';
+        bodyDiv.title = '過去の記録：クリックでタイトル検索を開く';
+        bodyDiv.onclick = function() {
+          const m = data.text.match(/「([^」]+)」/);
+          const q = m ? Reflect.get(m, 1) : data.text;
+          const searchUrl = 'https:' + '//www.youtube.' + 'com/results?search_query=' + encodeURIComponent(q);
+          window.open(searchUrl, '_blank', 'noopener');
+        };
+      }
+
+      box.appendChild(senderDiv);
+      box.appendChild(bodyDiv);
       logMsgs.appendChild(box); logMsgs.scrollTop = logMsgs.scrollHeight;
 
       if (isRecent) {
@@ -987,11 +1018,31 @@
       }
     }
 
-    function pushChatMessage(senderId, name, text, color, isPlayer, soundType) {
+    function showPrivateError(msgText) {
+      renderChatItem({
+        senderId: 'sys',
+        name: '送信エラー（あなただけに表示）',
+        text: msgText,
+        color: '#f87171',
+        isPlayer: false,
+        soundType: 'none'
+      });
+    }
+
+    function pushChatMessage(senderId, name, text, color, isPlayer, soundType, videoId) {
       const item = { senderId: senderId, name: name, text: text, color: color, isPlayer: isPlayer, ts: Date.now() };
       if (soundType) item.soundType = soundType;
+      if (videoId) item.videoId = videoId;
       if (roomRef) {
-        roomRef.child('messages').push(item);
+        const newRef = roomRef.child('messages').push();
+        const msgKey = newRef.key;
+        newRef.set(item, function(err) {
+          if (err) {
+            const badEl = logMsgs.querySelector('[data-msg-key="' + msgKey + '"]');
+            if (badEl) badEl.remove();
+            showPrivateError('メッセージの送信に失敗しました（文字数上限オーバー、または通信エラーのため相手には届いていません）。');
+          }
+        });
       } else {
         renderChatItem(item);
       }
@@ -1024,7 +1075,7 @@
           if (vid) roomRef.child('video/announcedVid').set(vid);
         }
         const label = '♪ 再生開始: 「' + currentVideoTitle + '」' + (currentVideoAuthor ? ' / ' + currentVideoAuthor : '');
-        pushChatMessage('sys', '上映案内', label, '#fde047', false, 'none');
+        pushChatMessage('sys', '上映案内', label, '#fde047', false, 'none', vid || '');
       }
     }
 
@@ -1144,8 +1195,13 @@
 // === パート8/13 ここまで ===
 // === パート9/13 ここから ===
     function handleSend() {
-      const inp = document.getElementById('chat-input'), txt = inp.value.trim();
+      const inp = document.getElementById('chat-input');
+      let txt = inp.value.trim();
       if (!txt) return;
+      if (txt.length > 1000) {
+        showPrivateError('文字数上限を超えているため送信できませんでした（この通知はあなただけに表示されています）。');
+        return;
+      }
       inp.value = '';
       pushChatMessage(myPlayerId, player.name, txt, player.color, true);
       if (!inLobby && isMyActiveAiHost()) {
@@ -1295,7 +1351,7 @@
       if (!vid || !ytPlayer || !ytPlayerReady) return;
       const targetSeek = (typeof seekTime === 'number') ? seekTime : 0;
       const shouldPlay = (autoPlay !== false);
-      lockYtSync(1600);
+      lockYtSync(2000);
       ytPlayer.loadVideoById({ videoId: vid, startSeconds: targetSeek });
       if (!shouldPlay && ytPlayer.pauseVideo) {
         setTimeout(function() { if (ytPlayer && ytPlayer.pauseVideo) ytPlayer.pauseVideo(); }, 450);
@@ -1417,6 +1473,7 @@
                 setTimeout(function() { if (isFetchingPlaylistIds) extractAndSharePlaylistIds(); }, 600);
                 return;
               }
+              lockYtSync(2200);
               if (targetSeek > 0 && ytPlayer.seekTo) {
                 ytPlayer.seekTo(targetSeek, true);
               }
@@ -1425,7 +1482,6 @@
               } else if (!shouldPlay && ytPlayer.pauseVideo) {
                 ytPlayer.pauseVideo();
               }
-              lockYtSync(1400);
             },
             onStateChange: function(e) {
               if (isFetchingPlaylistIds) {
@@ -1444,7 +1500,7 @@
                 if (isSyncingYt || !roomRef) return;
                 const dur = ytPlayer.getDuration ? ytPlayer.getDuration() : 0;
                 const cur = ytPlayer.getCurrentTime ? ytPlayer.getCurrentTime() : 0;
-                if (dur > 0 && (dur - cur) < 1.2) return;
+                if (dur > 0 && (dur - cur) < 1.5) return;
                 broadcastCurrentPlayerState('pause');
               } else if (e.data === 0) {
                 const nextIdx = currentPlaylistIndex + 1;
@@ -1461,9 +1517,15 @@
                   }
                   playSingleVideoDirectly(nextVid, 0, true);
                 } else {
+                  const wasSyncing = isSyncingYt;
+                  lockYtSync(2200);
                   if (ytPlayer.stopVideo) ytPlayer.stopVideo();
-                  if (!isSyncingYt && roomRef) {
-                    broadcastCurrentPlayerState('ended', currentPlaylistIndex, currentVideoId);
+                  if (!wasSyncing && roomRef) {
+                    lastBroadcastSig = '';
+                    roomRef.child('video').set({
+                      id: currentVideoId, listId: currentPlaylistId, playlistVids: sharedPlaylistVids, index: currentPlaylistIndex,
+                      state: 'ended', time: 0, updatedBy: myPlayerId, ts: Date.now()
+                    });
                   }
                 }
               }
@@ -1614,9 +1676,13 @@
 
       roomRef.child('video').on('value', function(snap) {
         const v = snap.val();
-        if (!v || !v.id || v.updatedBy === myPlayerId) return;
+        if (!v || !v.id) {
+          pendingYtLoad = null;
+          return;
+        }
+        if (v.updatedBy === myPlayerId) return;
         if (v.announcedVid) lastAnnouncedVid = v.announcedVid;
-        lockYtSync(1600);
+        lockYtSync(2000);
         const nextList = v.listId || '';
         const incomingVids = Array.isArray(v.playlistVids) ? v.playlistVids : new Array();
         const nextIdx = (typeof v.index === 'number') ? v.index : 0;
@@ -1629,6 +1695,7 @@
 
         if (v.state === 'ended') {
           currentVideoId = v.id;
+          pendingYtLoad = null;
           if (ytPlayer && ytPlayerReady && ytPlayer.stopVideo) ytPlayer.stopVideo();
           return;
         }
@@ -1699,45 +1766,46 @@
         wakeRender(800);
       } else if (mode === 'screen') {
         if (roomRef) {
+          pendingYtLoad = null;
           roomRef.child('video').once('value', function(snap) {
             const v = snap.val();
-            if (v && v.id && v.state !== 'ended') {
-              pendingYtLoad = null;
-              const syncedPos = calcSyncedTime(v);
-              const wantPlay = (v.state === 'play');
-              const nextList = v.listId || '';
-              const nextIdx = (typeof v.index === 'number') ? v.index : 0;
-              const incomingVids = Array.isArray(v.playlistVids) ? v.playlistVids : new Array();
+            if (!v || !v.id || v.state === 'ended') {
+              if (v && v.id) currentVideoId = v.id;
+              if (ytPlayer && ytPlayerReady && ytPlayer.stopVideo) {
+                lockYtSync(2000);
+                ytPlayer.stopVideo();
+              }
+              return;
+            }
+            const syncedPos = calcSyncedTime(v);
+            const wantPlay = (v.state === 'play');
+            const nextList = v.listId || '';
+            const nextIdx = (typeof v.index === 'number') ? v.index : 0;
+            const incomingVids = Array.isArray(v.playlistVids) ? v.playlistVids : new Array();
 
-              if (ytPlayer && ytPlayerReady && v.id === currentVideoId) {
-                currentPlaylistId = nextList;
-                currentPlaylistIndex = nextIdx;
-                sharedPlaylistVids = incomingVids.slice();
-                const curLocal = ytPlayer.getCurrentTime ? ytPlayer.getCurrentTime() : 0;
-                if (Math.abs(curLocal - syncedPos) > 2.0) {
-                  lockYtSync(1800);
-                  ytPlayer.seekTo(syncedPos, true);
-                }
-                if (wantPlay) {
-                  if (ytPlayer.getPlayerState && ytPlayer.getPlayerState() !== 1) {
-                    lockYtSync(1800);
-                    ytPlayer.playVideo();
-                  }
-                } else {
-                  if (ytPlayer.getPlayerState && ytPlayer.getPlayerState() === 1) {
-                    lockYtSync(1800);
-                    ytPlayer.pauseVideo();
-                  }
+            if (ytPlayer && ytPlayerReady && v.id === currentVideoId) {
+              currentPlaylistId = nextList;
+              currentPlaylistIndex = nextIdx;
+              sharedPlaylistVids = incomingVids.slice();
+              const curLocal = ytPlayer.getCurrentTime ? ytPlayer.getCurrentTime() : 0;
+              if (Math.abs(curLocal - syncedPos) > 2.0) {
+                lockYtSync(2000);
+                ytPlayer.seekTo(syncedPos, true);
+              }
+              if (wantPlay) {
+                if (ytPlayer.getPlayerState && ytPlayer.getPlayerState() !== 1) {
+                  lockYtSync(2000);
+                  ytPlayer.playVideo();
                 }
               } else {
-                lockYtSync(2500);
-                loadYtVideo(v.id, false, nextList, nextIdx, syncedPos, wantPlay, incomingVids);
+                if (ytPlayer.getPlayerState && ytPlayer.getPlayerState() === 1) {
+                  lockYtSync(2000);
+                  ytPlayer.pauseVideo();
+                }
               }
-            } else if (pendingYtLoad) {
-              const p = pendingYtLoad;
-              pendingYtLoad = null;
+            } else {
               lockYtSync(2500);
-              loadYtVideo(p.vid, false, p.listId, p.index, p.seekTime, p.autoPlay, p.playlistVids);
+              loadYtVideo(v.id, false, nextList, nextIdx, syncedPos, wantPlay, incomingVids);
             }
           });
         } else if (pendingYtLoad) {
@@ -1825,7 +1893,12 @@
     };
 
     document.getElementById('btn-yt-memo').onclick = function() {
-      currentVideoMemo = document.getElementById('yt-memo-input').value.trim();
+      const memoTxt = document.getElementById('yt-memo-input').value.trim();
+      if (memoTxt.length > 5000) {
+        alert('作品メモは5000文字以内にしてください（現在 ' + memoTxt.length + ' 文字）。');
+        return;
+      }
+      currentVideoMemo = memoTxt;
       updateTitleBadge();
       if (roomRef) {
         roomRef.child('videoMeta').set({ title: currentVideoTitle, author: currentVideoAuthor, memo: currentVideoMemo, announcedVid: lastAnnouncedVid });
@@ -1903,3 +1976,4 @@
 </script>
 </body>
 </html>
+<!-- === パート13/13 ここまで === -->
