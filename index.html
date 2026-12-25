@@ -1021,7 +1021,7 @@
     function showPrivateError(msgText) {
       renderChatItem({
         senderId: 'sys',
-        name: '送信エラー（あなただけに表示）',
+        name: '送信エラー',
         text: msgText,
         color: '#f87171',
         isPlayer: false,
@@ -1040,7 +1040,7 @@
           if (err) {
             const badEl = logMsgs.querySelector('[data-msg-key="' + msgKey + '"]');
             if (badEl) badEl.remove();
-            showPrivateError('メッセージの送信に失敗しました（文字数上限オーバー、または通信エラーのため相手には届いていません）。');
+            showPrivateError('文字数上限を超えているため送信できませんでした（この通知はあなただけに表示されています）。');
           }
         });
       } else {
@@ -1091,6 +1091,7 @@
       } catch (e) {}
     }
 // === パート7/13 ここまで ===
+
 // === パート8/13 ここから ===
     let cachedArticleUrl = '';
     let cachedArticleText = '';
@@ -1352,8 +1353,12 @@
       const targetSeek = (typeof seekTime === 'number') ? seekTime : 0;
       const shouldPlay = (autoPlay !== false);
       lockYtSync(2000);
-      ytPlayer.loadVideoById({ videoId: vid, startSeconds: targetSeek });
-      if (!shouldPlay && ytPlayer.pauseVideo) {
+      if (shouldPlay) {
+        ytPlayer.loadVideoById({ videoId: vid, startSeconds: targetSeek });
+      } else if (ytPlayer.cueVideoById) {
+        ytPlayer.cueVideoById({ videoId: vid, startSeconds: targetSeek });
+      } else {
+        ytPlayer.loadVideoById({ videoId: vid, startSeconds: targetSeek });
         setTimeout(function() { if (ytPlayer && ytPlayer.pauseVideo) ytPlayer.pauseVideo(); }, 450);
       }
     }
@@ -1474,13 +1479,13 @@
                 return;
               }
               lockYtSync(2200);
-              if (targetSeek > 0 && ytPlayer.seekTo) {
-                ytPlayer.seekTo(targetSeek, true);
-              }
-              if (shouldPlay && ytPlayer.playVideo) {
-                ytPlayer.playVideo();
-              } else if (!shouldPlay && ytPlayer.pauseVideo) {
-                ytPlayer.pauseVideo();
+              if (shouldPlay) {
+                if (targetSeek > 0 && ytPlayer.seekTo) {
+                  ytPlayer.seekTo(targetSeek, true);
+                }
+                if (ytPlayer.playVideo) ytPlayer.playVideo();
+              } else if (vid && ytPlayer.cueVideoById) {
+                ytPlayer.cueVideoById({ videoId: vid, startSeconds: targetSeek });
               }
             },
             onStateChange: function(e) {
