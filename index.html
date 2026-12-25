@@ -1681,7 +1681,11 @@
 
       roomRef.child('video').on('value', function(snap) {
         const v = snap.val();
-        if (!v || !v.id || v.updatedBy === myPlayerId) return;
+        if (!v || !v.id) {
+          pendingYtLoad = null;
+          return;
+        }
+        if (v.updatedBy === myPlayerId) return;
         if (v.announcedVid) lastAnnouncedVid = v.announcedVid;
         lockYtSync(3000);
         const nextList = v.listId || '';
@@ -1697,7 +1701,13 @@
         if (v.state === 'ended') {
           currentVideoId = v.id;
           pendingYtLoad = null;
-          if (ytPlayer && ytPlayerReady && ytPlayer.stopVideo) ytPlayer.stopVideo();
+          if (ytPlayer && ytPlayerReady) {
+            if (ytPlayer.cueVideoById) {
+              ytPlayer.cueVideoById({ videoId: v.id, startSeconds: 0 });
+            } else if (ytPlayer.stopVideo) {
+              ytPlayer.stopVideo();
+            }
+          }
           return;
         }
 
@@ -1705,12 +1715,23 @@
           fetchYtMeta(v.id, true);
         }
 
-        if (currentMode !== 'screen' || !ytPlayer || !ytPlayerReady) {
+        if (currentMode !== 'screen') {
           currentVideoId = v.id;
           pendingYtLoad = { vid: v.id, listId: nextList, index: nextIdx, seekTime: syncedPos, autoPlay: wantPlay, playlistVids: incomingVids };
-          if (currentMode === 'screen' && !ytPlayer) {
-            loadYtVideo(v.id, false, nextList, nextIdx, syncedPos, wantPlay, incomingVids);
+          if (ytPlayer && ytPlayerReady && ytPlayer.cueVideoById) {
+            ytPlayer.cueVideoById({ videoId: v.id, startSeconds: syncedPos });
           }
+          return;
+        }
+
+        if (!ytPlayer) {
+          loadYtVideo(v.id, false, nextList, nextIdx, syncedPos, wantPlay, incomingVids);
+          return;
+        }
+
+        if (!ytPlayerReady) {
+          currentVideoId = v.id;
+          pendingYtLoad = { vid: v.id, listId: nextList, index: nextIdx, seekTime: syncedPos, autoPlay: wantPlay, playlistVids: incomingVids };
           return;
         }
 
@@ -1794,7 +1815,8 @@
               const nextIdx = (typeof v.index === 'number') ? v.index : 0;
               const incomingVids = Array.isArray(v.playlistVids) ? v.playlistVids : new Array();
 
-              if (ytPlayer && ytPlayerReady && v.id === currentVideoId) {
+              const actualPlayingId = (ytPlayer && ytPlayer.getVideoData && ytPlayer.getVideoData()) ? (ytPlayer.getVideoData().video_id || '') : '';
+              if (ytPlayer && ytPlayerReady && v.id === currentVideoId && (!actualPlayingId || actualPlayingId === v.id)) {
                 currentPlaylistId = nextList;
                 currentPlaylistIndex = nextIdx;
                 sharedPlaylistVids = incomingVids.slice();
