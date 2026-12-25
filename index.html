@@ -1438,6 +1438,7 @@
           pendingYtLoad = { vid: currentVideoId, listId: currentPlaylistId, index: currentPlaylistIndex, seekTime: targetSeek, autoPlay: shouldPlay, playlistVids: sharedPlaylistVids };
           return;
         }
+        pendingYtLoad = null;
         if (needExtractList && ytPlayer.cuePlaylist) {
           isFetchingPlaylistIds = true;
           initialTargetVid = vid || '';
@@ -1453,6 +1454,7 @@
         }
       } else {
         ytPlayerReady = false;
+        pendingYtLoad = null;
         lockYtSync(2500);
         isFetchingPlaylistIds = needExtractList;
         initialTargetVid = vid || '';
