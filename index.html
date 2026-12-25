@@ -1523,8 +1523,12 @@
                   playSingleVideoDirectly(nextVid, 0, true);
                 } else {
                   const wasSyncing = isSyncingYt;
-                  lockYtSync(2200);
-                  if (ytPlayer.stopVideo) ytPlayer.stopVideo();
+                  lockYtSync(2500);
+                  if (currentVideoId && ytPlayer.cueVideoById) {
+                    ytPlayer.cueVideoById({ videoId: currentVideoId, startSeconds: 0 });
+                  } else if (ytPlayer.stopVideo) {
+                    ytPlayer.stopVideo();
+                  }
                   if (!wasSyncing && roomRef) {
                     lastBroadcastSig = '';
                     roomRef.child('video').set({
@@ -1687,7 +1691,7 @@
         }
         if (v.updatedBy === myPlayerId) return;
         if (v.announcedVid) lastAnnouncedVid = v.announcedVid;
-        lockYtSync(2000);
+        lockYtSync(2500);
         const nextList = v.listId || '';
         const incomingVids = Array.isArray(v.playlistVids) ? v.playlistVids : new Array();
         const nextIdx = (typeof v.index === 'number') ? v.index : 0;
@@ -1701,7 +1705,13 @@
         if (v.state === 'ended') {
           currentVideoId = v.id;
           pendingYtLoad = null;
-          if (ytPlayer && ytPlayerReady && ytPlayer.stopVideo) ytPlayer.stopVideo();
+          if (ytPlayer && ytPlayerReady) {
+            if (ytPlayer.cueVideoById) {
+              ytPlayer.cueVideoById({ videoId: v.id, startSeconds: 0 });
+            } else if (ytPlayer.stopVideo) {
+              ytPlayer.stopVideo();
+            }
+          }
           return;
         }
 
@@ -1776,9 +1786,13 @@
             const v = snap.val();
             if (!v || !v.id || v.state === 'ended') {
               if (v && v.id) currentVideoId = v.id;
-              if (ytPlayer && ytPlayerReady && ytPlayer.stopVideo) {
-                lockYtSync(2000);
-                ytPlayer.stopVideo();
+              if (ytPlayer && ytPlayerReady) {
+                lockYtSync(2500);
+                if (v && v.id && ytPlayer.cueVideoById) {
+                  ytPlayer.cueVideoById({ videoId: v.id, startSeconds: 0 });
+                } else if (ytPlayer.stopVideo) {
+                  ytPlayer.stopVideo();
+                }
               }
               return;
             }
