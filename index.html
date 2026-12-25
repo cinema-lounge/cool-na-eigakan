@@ -1352,13 +1352,9 @@
       if (!vid || !ytPlayer || !ytPlayerReady) return;
       const targetSeek = (typeof seekTime === 'number') ? seekTime : 0;
       const shouldPlay = (autoPlay !== false);
-      lockYtSync(2000);
-      if (shouldPlay) {
-        ytPlayer.loadVideoById({ videoId: vid, startSeconds: targetSeek });
-      } else if (ytPlayer.cueVideoById) {
-        ytPlayer.cueVideoById({ videoId: vid, startSeconds: targetSeek });
-      } else {
-        ytPlayer.loadVideoById({ videoId: vid, startSeconds: targetSeek });
+      lockYtSync(1600);
+      ytPlayer.loadVideoById({ videoId: vid, startSeconds: targetSeek });
+      if (!shouldPlay && ytPlayer.pauseVideo) {
         setTimeout(function() { if (ytPlayer && ytPlayer.pauseVideo) ytPlayer.pauseVideo(); }, 450);
       }
     }
@@ -1438,7 +1434,6 @@
           pendingYtLoad = { vid: currentVideoId, listId: currentPlaylistId, index: currentPlaylistIndex, seekTime: targetSeek, autoPlay: shouldPlay, playlistVids: sharedPlaylistVids };
           return;
         }
-        pendingYtLoad = null;
         if (needExtractList && ytPlayer.cuePlaylist) {
           isFetchingPlaylistIds = true;
           initialTargetVid = vid || '';
@@ -1454,7 +1449,6 @@
         }
       } else {
         ytPlayerReady = false;
-        pendingYtLoad = null;
         lockYtSync(2500);
         isFetchingPlaylistIds = needExtractList;
         initialTargetVid = vid || '';
@@ -1480,15 +1474,15 @@
                 setTimeout(function() { if (isFetchingPlaylistIds) extractAndSharePlaylistIds(); }, 600);
                 return;
               }
-              lockYtSync(2200);
-              if (shouldPlay) {
-                if (targetSeek > 0 && ytPlayer.seekTo) {
-                  ytPlayer.seekTo(targetSeek, true);
-                }
-                if (ytPlayer.playVideo) ytPlayer.playVideo();
-              } else if (vid && ytPlayer.cueVideoById) {
-                ytPlayer.cueVideoById({ videoId: vid, startSeconds: targetSeek });
+              if (targetSeek > 0 && ytPlayer.seekTo) {
+                ytPlayer.seekTo(targetSeek, true);
               }
+              if (shouldPlay && ytPlayer.playVideo) {
+                ytPlayer.playVideo();
+              } else if (!shouldPlay && ytPlayer.pauseVideo) {
+                ytPlayer.pauseVideo();
+              }
+              lockYtSync(1400);
             },
             onStateChange: function(e) {
               if (isFetchingPlaylistIds) {
@@ -1507,7 +1501,7 @@
                 if (isSyncingYt || !roomRef) return;
                 const dur = ytPlayer.getDuration ? ytPlayer.getDuration() : 0;
                 const cur = ytPlayer.getCurrentTime ? ytPlayer.getCurrentTime() : 0;
-                if (dur > 0 && (dur - cur) < 1.5) return;
+                if (dur > 0 && (dur - cur) < 1.2) return;
                 broadcastCurrentPlayerState('pause');
               } else if (e.data === 0) {
                 const nextIdx = currentPlaylistIndex + 1;
@@ -1525,12 +1519,8 @@
                   playSingleVideoDirectly(nextVid, 0, true);
                 } else {
                   const wasSyncing = isSyncingYt;
-                  lockYtSync(2500);
-                  if (currentVideoId && ytPlayer.cueVideoById) {
-                    ytPlayer.cueVideoById({ videoId: currentVideoId, startSeconds: 0 });
-                  } else if (ytPlayer.stopVideo) {
-                    ytPlayer.stopVideo();
-                  }
+                  lockYtSync(3000);
+                  if (ytPlayer.stopVideo) ytPlayer.stopVideo();
                   if (!wasSyncing && roomRef) {
                     lastBroadcastSig = '';
                     roomRef.child('video').set({
@@ -1687,13 +1677,9 @@
 
       roomRef.child('video').on('value', function(snap) {
         const v = snap.val();
-        if (!v || !v.id) {
-          pendingYtLoad = null;
-          return;
-        }
-        if (v.updatedBy === myPlayerId) return;
+        if (!v || !v.id || v.updatedBy === myPlayerId) return;
         if (v.announcedVid) lastAnnouncedVid = v.announcedVid;
-        lockYtSync(2500);
+        lockYtSync(3000);
         const nextList = v.listId || '';
         const incomingVids = Array.isArray(v.playlistVids) ? v.playlistVids : new Array();
         const nextIdx = (typeof v.index === 'number') ? v.index : 0;
@@ -1707,13 +1693,7 @@
         if (v.state === 'ended') {
           currentVideoId = v.id;
           pendingYtLoad = null;
-          if (ytPlayer && ytPlayerReady) {
-            if (ytPlayer.cueVideoById) {
-              ytPlayer.cueVideoById({ videoId: v.id, startSeconds: 0 });
-            } else if (ytPlayer.stopVideo) {
-              ytPlayer.stopVideo();
-            }
-          }
+          if (ytPlayer && ytPlayerReady && ytPlayer.stopVideo) ytPlayer.stopVideo();
           return;
         }
 
@@ -1724,6 +1704,9 @@
         if (currentMode !== 'screen' || !ytPlayer || !ytPlayerReady) {
           currentVideoId = v.id;
           pendingYtLoad = { vid: v.id, listId: nextList, index: nextIdx, seekTime: syncedPos, autoPlay: wantPlay, playlistVids: incomingVids };
+          if (currentMode === 'screen' && !ytPlayer) {
+            loadYtVideo(v.id, false, nextList, nextIdx, syncedPos, wantPlay, incomingVids);
+          }
           return;
         }
 
@@ -1788,13 +1771,9 @@
             const v = snap.val();
             if (!v || !v.id || v.state === 'ended') {
               if (v && v.id) currentVideoId = v.id;
-              if (ytPlayer && ytPlayerReady) {
-                lockYtSync(2500);
-                if (v && v.id && ytPlayer.cueVideoById) {
-                  ytPlayer.cueVideoById({ videoId: v.id, startSeconds: 0 });
-                } else if (ytPlayer.stopVideo) {
-                  ytPlayer.stopVideo();
-                }
+              if (ytPlayer && ytPlayerReady && ytPlayer.stopVideo) {
+                lockYtSync(3000);
+                ytPlayer.stopVideo();
               }
               return;
             }
