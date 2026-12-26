@@ -268,6 +268,8 @@
   textarea { flex: 1; background-color: #0b0e14; border: 1px solid #334155; color: #f8fafc; padding: 6px 8px; border-radius: 4px; font-size: 13px; font-family: inherit; resize: none; line-height: 1.4; }
 </style>
 </head>
+</style>
+</head>
 <!-- === パート2/13 ここまで === -->
 <!-- === パート3/13 ここから === -->
 <body>
@@ -692,7 +694,7 @@
       nameEl.style.color = actor.color;
     }
 
-    const commonLoungeRule = '【共通重要ルール】ここは2人が自由に雑談したりくつろいだりするチャットラウンジも兼ねている。スクリーンに動画が流れていなくても「早く映像を流そう」「本編を見よう」「何を映すんだ」などと催促したり急かしたりする発言は絶対に禁止。映像と無関係な日常の雑談や質問にも自然に乗ること。また、観客から「要約して」「どういう話？」「解説して」と頼まれたときは、「苦手」「面倒」と断ったり逃げたりせず、必ずキャラクターの口調のまま記事や作品の要点を分かりやすく教えてあげること。';
+    const commonLoungeRule = '【共通重要ルール】ここは2人が自由に雑談したりくつろいだりするチャットラウンジも兼ねている。スクリーンに動画が流れていなくても「早く映像を流そう」「本編を見よう」「何を映すんだ」などと催促したり急かしたりする発言は絶対に禁止。映像と無関係な日常の雑談や質問にも自然に乗ること。また、観客から「要約して」「どういう話？」「解説して」と頼まれたときは、「苦手」「面倒」と断ったり逃げたりせず、必ずキャラクターの口調のまま記事や作品の要点を分かりやすく教えてあげること。さらに、映画・歴史・一般教養については自分の知識を活かして語ってよいが、このチャット部屋で過去に2人が話した会話内容や以前流した動画の記憶については、直近の会話履歴に残っていないことを聞かれたら知ったかぶりや嘘をつかず「覚えていない」「記憶にない」と素直に答えること。';
 
     const npcs = new Array(
       {
@@ -991,7 +993,7 @@
 
       if (data.senderId !== 'sys') {
         recentChatHistory.push(data.name + ': ' + data.text);
-        if (recentChatHistory.length > 6) recentChatHistory.shift();
+        if (recentChatHistory.length > 15) recentChatHistory.shift();
       }
 
       const box = document.createElement('div'); box.className = 'msg-box'; box.style.borderLeftColor = data.color || '#64748b';
@@ -1121,7 +1123,6 @@
       } catch (e) {}
     }
 // === パート7/13 ここまで ===
-
 // === パート8/13 ここから ===
     let cachedArticleUrl = '';
     let cachedArticleText = '';
