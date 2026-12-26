@@ -293,7 +293,7 @@
       <button id="btn-log-toggle">ログを隠す</button>
       <button id="btn-yt-bars-toggle" style="display:none;">URL・メモ欄を隠す</button>
       <button id="btn-custom-seek-toggle" style="display:none;">操作バー: OFF</button>
-      <button id="btn-danmaku">プレイヤー弾幕: ON</button>
+      <button id="btn-danmaku" style="display:none;">プレイヤー弾幕: ON</button>
       <button id="btn-clear-chat" style="display:none; border-color:#ef4444; color:#fca5a5;">履歴リセット</button>
     </div>
   </header>
@@ -316,7 +316,7 @@
           <button id="btn-yt-memo" style="white-space:nowrap;">メモをAIに共有</button>
           <button id="btn-yt-memo-clear" style="white-space:nowrap; border-color:#64748b; color:#cbd5e1;">メモ＆URL消去</button>
         </div>
-        <div id="yt-title-badge" style="width:100%; max-width:960px; font-size:12px; color:#94a3b8; margin-bottom:6px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">視聴中: なし</div>
+        <div id="yt-title-badge" style="width:100%; max-width:960px; font-size:12px; color:#94a3b8; margin-bottom:6px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; flex-shrink:0; line-height:1.5;">視聴中: なし</div>
         <div class="video-wrap">
           <div id="yt-player-frame"></div>
           <div id="danmaku-layer"></div>
@@ -1844,6 +1844,8 @@
       if (ytBarsBtn) ytBarsBtn.style.display = (mode === 'screen') ? 'inline-flex' : 'none';
       const seekToggleBtn = document.getElementById('btn-custom-seek-toggle');
       if (seekToggleBtn) seekToggleBtn.style.display = (mode === 'screen') ? 'inline-flex' : 'none';
+      const danmakuBtn = document.getElementById('btn-danmaku');
+      if (danmakuBtn) danmakuBtn.style.display = (mode === 'screen') ? 'inline-flex' : 'none';
       if (mode === 'seats') {
         wakeRender(800);
       } else if (mode === 'screen') {
