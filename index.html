@@ -1982,6 +1982,10 @@
       if (bar) bar.style.display = customSeekVisible ? 'flex' : 'none';
       this.textContent = customSeekVisible ? '操作バー: ON' : '操作バー: OFF';
       this.classList.toggle('active', customSeekVisible);
+      if (customSeekVisible) {
+        const sl = document.getElementById('custom-seek-slider');
+        if (sl) sl.focus();
+      }
       setTimeout(onResize, 50);
     };
 
@@ -2091,4 +2095,3 @@
 </script>
 </body>
 </html>
-
