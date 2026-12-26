@@ -194,7 +194,7 @@
     padding: 6px 12px;
     margin-top: 8px;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
   }
   #custom-seek-slider {
     flex: 1;
@@ -207,6 +207,26 @@
     color: #cbd5e1;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
+  }
+  .vol-ctrl-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: 4px;
+    padding-left: 8px;
+    border-left: 1px solid #334155;
+  }
+  .vol-btn {
+    padding: 3px 7px;
+    font-size: 11px;
+    line-height: 1.2;
+  }
+  #custom-vol-text {
+    font-size: 11px;
+    color: #cbd5e1;
+    min-width: 34px;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
   }
   #main-container:has(#log-panel.collapsed) #screen-view,
   #screen-view.hide-yt-bars {
@@ -268,8 +288,6 @@
   textarea { flex: 1; background-color: #0b0e14; border: 1px solid #334155; color: #f8fafc; padding: 6px 8px; border-radius: 4px; font-size: 13px; font-family: inherit; resize: none; line-height: 1.4; }
 </style>
 </head>
-</style>
-</head>
 <!-- === パート2/13 ここまで === -->
 <!-- === パート3/13 ここから === -->
 <body>
@@ -328,6 +346,11 @@
         <div id="custom-seek-bar">
           <input type="range" id="custom-seek-slider" min="0" max="100" step="1" value="0">
           <span id="custom-seek-time">0:00 / 0:00</span>
+          <div class="vol-ctrl-group">
+            <button type="button" id="btn-vol-down" class="vol-btn" title="音量を5%下げる">🔉 -</button>
+            <span id="custom-vol-text">100%</span>
+            <button type="button" id="btn-vol-up" class="vol-btn" title="音量を5%上げる">🔊 +</button>
+          </div>
         </div>
       </div>
     </div>
@@ -1360,6 +1383,19 @@
     }
 
     let savedYtVolume = 100;
+    function applyCustomVolume(vol) {
+      const clamped = Math.max(0, Math.min(100, Math.round(Number(vol) || 0)));
+      savedYtVolume = clamped;
+      const label = document.getElementById('custom-vol-text');
+      if (label) label.textContent = clamped + '%';
+      if (ytPlayer && ytPlayerReady && ytPlayer.setVolume) {
+        try {
+          if (ytPlayer.unMute) ytPlayer.unMute();
+          ytPlayer.setVolume(inLobby ? Math.min(12, clamped) : clamped);
+        } catch (e) {}
+      }
+    }
+
     function setTheaterLeakVolume(isLeak) {
       if (!ytPlayer || !ytPlayerReady || !ytPlayer.setVolume) return;
       try {
@@ -1368,9 +1404,11 @@
             const cur = ytPlayer.getVolume();
             if (cur > 15) savedYtVolume = cur;
           }
-          ytPlayer.setVolume(12);
+          ytPlayer.setVolume(Math.min(12, savedYtVolume));
         } else {
-          ytPlayer.setVolume(savedYtVolume || 100);
+          ytPlayer.setVolume(savedYtVolume);
+          const label = document.getElementById('custom-vol-text');
+          if (label) label.textContent = savedYtVolume + '%';
         }
       } catch (e) {}
     }
@@ -1977,6 +2015,17 @@
     document.getElementById('btn-yt-prev').onclick = function() { jumpPlaylistBy(-1); };
     document.getElementById('btn-yt-next').onclick = function() { jumpPlaylistBy(1); };
     document.getElementById('btn-yt-restart').onclick = function() { restartCurrentVideo(); };
+
+    document.getElementById('btn-vol-down').onclick = function() {
+      const cur = (ytPlayer && ytPlayerReady && ytPlayer.getVolume && !inLobby) ? ytPlayer.getVolume() : savedYtVolume;
+      const next = Math.max(0, Math.round(cur / 5) * 5 - 5);
+      applyCustomVolume(next);
+    };
+    document.getElementById('btn-vol-up').onclick = function() {
+      const cur = (ytPlayer && ytPlayerReady && ytPlayer.getVolume && !inLobby) ? ytPlayer.getVolume() : savedYtVolume;
+      const next = Math.min(100, Math.round(cur / 5) * 5 + 5);
+      applyCustomVolume(next);
+    };
 
     let customSeekVisible = false;
     document.getElementById('btn-custom-seek-toggle').onclick = function() {
