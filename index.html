@@ -1628,7 +1628,8 @@
                   playSingleVideoDirectly(nextVid, 0, true);
                 } else {
                   const wasSyncing = isSyncingYt;
-                  lockYtSync(3000);
+                  lockYtSync(3500);
+                  if (ytPlayer && ytPlayer.pauseVideo) ytPlayer.pauseVideo();
                   if (!wasSyncing && roomRef) {
                     lastBroadcastSig = '';
                     roomRef.child('video').set({ id: currentVideoId, listId: currentPlaylistId, playlistVids: sharedPlaylistVids, index: currentPlaylistIndex, state: 'ended', time: 0, updatedBy: myPlayerId, ts: Date.now() });
@@ -1801,6 +1802,7 @@
           currentVideoId = v.id;
           pendingYtLoad = null;
           lockYtSync(3500);
+          if (ytPlayer && ytPlayerReady && ytPlayer.pauseVideo) ytPlayer.pauseVideo();
           return;
         }
 
